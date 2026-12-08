@@ -1,7 +1,7 @@
 import { MetadataRoute } from 'next';
 
 const BASE_URL = 'https://mysupportinfo.com';
-const LAST_MODIFIED = new Date('2026-11-28T00:00:00.000Z');
+const LAST_MODIFIED = new Date('2026-12-08T00:00:00.000Z');
 
 export default function sitemap(): MetadataRoute.Sitemap {
     return [

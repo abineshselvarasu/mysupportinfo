@@ -5,7 +5,8 @@ import Link from "next/link";
 import { Play, RotateCw, Activity, Waves, Upload, ChevronRight, ArrowRight, CheckCircle2, AlertTriangle, XCircle } from "lucide-react";
 import { BufferbloatEngine, TestResult } from "@/lib/bufferbloat-engine";
 import { ResultsCharts } from "@/components/bufferbloat/ResultsCharts";
-import DiagnosticFaqSection, { type DiagnosticFaqItem } from "@/components/ui/DiagnosticFaqSection";
+import DiagnosticFaqSection from "@/components/ui/DiagnosticFaqSection";
+import { BUFFERBLOAT_FAQS, BUFFERBLOAT_HOWTO_STEPS } from "@/lib/bufferbloat-content";
 
 export interface RunMetrics {
     progress: number;
@@ -37,32 +38,11 @@ function gradeLabel(grade: string | undefined): string {
     return "Ready to Measure";
 }
 
-const BUFFERBLOAT_FAQS: DiagnosticFaqItem[] = [
-    {
-        q: "What exactly is bufferbloat?",
-        a: "Bufferbloat is unwanted latency and jitter that happens when your router or modem holds too many packets in oversized queues during heavy downloads or uploads. Urgent packets like game inputs and voice calls get stuck waiting in line, spiking your ping.",
-    },
-    {
-        q: "Why do I lag even on 1 Gbps fiber internet?",
-        a: "Raw speed (Mbps) measures total pipe width, while latency (ms) measures reaction time. Without active queue management, a single big file upload or Steam download can still fill your router buffer and push ping above 150 ms.",
-    },
-    {
-        q: "What is the difference between idle latency and loaded latency?",
-        a: "Idle latency is your normal ping when nothing else uses the internet. Loaded latency is ping measured while saturating download or upload bandwidth. Bufferbloat is the extra spike added under load.",
-    },
-    {
-        q: "What is Smart Queue Management (SQM) and how does it fix lag?",
-        a: "SQM (algorithms like CAKE or FQ-CoDel on routers) gives voice and game packets small priority queues instead of trapping them behind bulk downloads, usually keeping loaded ping spikes under 5 ms.",
-    },
-    {
-        q: "Does Wi-Fi increase bufferbloat compared to Ethernet?",
-        a: "Yes. Wireless airtime contention and retries add jitter even before traffic hits your modem. Run a quick test on Wi-Fi and another over wired Ethernet to separate home Wi-Fi interference from ISP router bloat.",
-    },
-    {
-        q: "What if my router does not have SQM?",
-        a: "Look for QoS (Quality of Service) or bandwidth limits in your router panel and cap upload/download speeds at roughly 90% of your plan speed so queues form gently inside your router instead of your ISP modem.",
-    },
-];
+function bloatDeltaColor(ms: number): string {
+    if (ms <= 30) return "text-secondary";
+    if (ms <= 100) return "text-primary";
+    return "text-red-500";
+}
 
 export default function BufferbloatPage() {
     const [progress, setProgress] = useState(0);
@@ -126,9 +106,9 @@ export default function BufferbloatPage() {
                   status: result.latency <= 30 ? "Clear & steady" : result.latency <= 60 ? "Occasional pauses" : "Likely freezes",
               },
               {
-                  app: "Competitive Gaming",
+                  app: "Gaming (Valorant / LoL / CS2)",
                   ok: result.latency <= 15,
-                  status: result.latency <= 15 ? "Low ping spikes" : result.latency <= 35 ? "Mild jitter" : "Rubberbanding risk",
+                  status: result.latency <= 15 ? "Low ping spikes" : result.latency <= 35 ? "Mild jitter" : "Desync & lag risk",
               },
               {
                   app: "Voice Chat (Discord)",
@@ -138,7 +118,7 @@ export default function BufferbloatPage() {
           ]
         : [
               { app: "Video Calls (Zoom / Teams)", ok: null, status: "Run test to verify" },
-              { app: "Competitive Gaming", ok: null, status: "Run test to verify" },
+              { app: "Gaming (Valorant / LoL / CS2)", ok: null, status: "Run test to verify" },
               { app: "Voice Chat (Discord)", ok: null, status: "Run test to verify" },
           ];
 
@@ -149,19 +129,19 @@ export default function BufferbloatPage() {
                 <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs font-medium text-muted">
                     <Link href="/" className="hover:text-ink transition-colors">Overview</Link>
                     <ChevronRight size={14} aria-hidden="true" />
-                    <span className="text-ink font-semibold" aria-current="page">Bufferbloat Latency Test</span>
+                    <span className="text-ink font-semibold" aria-current="page">Bufferbloat Test</span>
                 </nav>
 
                 {/* Header */}
                 <div className="max-w-3xl space-y-3">
                     <p className="text-xs font-bold uppercase tracking-wider text-primary">
-                        Loaded Latency &amp; Router Queue Check
+                        Loaded Latency, Ping Spike &amp; Router Queue Check
                     </p>
                     <h1 className="text-fluid-hero font-extrabold text-ink tracking-tight leading-tight">
-                        Bufferbloat Latency Test
+                        Bufferbloat Test
                     </h1>
                     <p className="text-fluid-lead text-muted leading-relaxed">
-                        Find out why online games lag or video calls stutter when someone else downloads a file—even on fast internet plans. Measures how much ping climbs under real network load.
+                        Measure unloaded vs loaded ping and jitter in one click. Diagnose why Valorant, League of Legends, CS2, or Discord stutter during downloads—and get an A–F router grade to fix queue delay.
                     </p>
                 </div>
 
@@ -277,9 +257,35 @@ export default function BufferbloatPage() {
                                     <h2 className="text-lg font-bold text-ink">{gradeLabel(result?.grade)}</h2>
                                     <p className="text-xs text-muted mt-0.5 leading-relaxed">
                                         {result
-                                            ? `Latency added +${result.latency} ms under full traffic load.`
+                                            ? result.uploadBloat > result.downloadBloat + 15 && result.uploadBloat > 30
+                                                ? `Worst queue spike (+${result.uploadBloat} ms) occurred during upload load.`
+                                                : result.downloadBloat > result.uploadBloat + 15 && result.downloadBloat > 30
+                                                ? `Worst queue spike (+${result.downloadBloat} ms) occurred during download load.`
+                                                : `Latency added +${result.latency} ms over your ${result.idlePing} ms idle baseline.`
                                             : "Press Start Bufferbloat Test to check whether your router keeps video calls and gaming responsive."}
                                     </p>
+                                </div>
+                            </div>
+
+                            {/* Idle Ping vs Download Bloat vs Upload Bloat Breakdown */}
+                            <div className="grid grid-cols-3 divide-x divide-line border border-line rounded-xl bg-well/40 text-center py-2.5">
+                                <div className="px-1.5 sm:px-2 flex flex-col justify-between">
+                                    <div className="text-[10px] sm:text-[11px] font-medium text-muted leading-tight">Idle Ping</div>
+                                    <div className="text-sm font-mono font-bold text-ink tabular-nums mt-1">
+                                        {result ? `${result.idlePing} ms` : "--"}
+                                    </div>
+                                </div>
+                                <div className="px-1.5 sm:px-2 flex flex-col justify-between">
+                                    <div className="text-[10px] sm:text-[11px] font-medium text-muted leading-tight">Download Bloat</div>
+                                    <div className={`text-sm font-mono font-bold tabular-nums mt-1 ${result ? bloatDeltaColor(result.downloadBloat) : "text-ink"}`}>
+                                        {result ? `+${result.downloadBloat} ms` : "--"}
+                                    </div>
+                                </div>
+                                <div className="px-1.5 sm:px-2 flex flex-col justify-between">
+                                    <div className="text-[10px] sm:text-[11px] font-medium text-muted leading-tight">Upload Bloat</div>
+                                    <div className={`text-sm font-mono font-bold tabular-nums mt-1 ${result ? bloatDeltaColor(result.uploadBloat) : "text-ink"}`}>
+                                        {result ? `+${result.uploadBloat} ms` : "--"}
+                                    </div>
                                 </div>
                             </div>
 
@@ -379,9 +385,18 @@ export default function BufferbloatPage() {
                         <h2 className="text-fluid-h2 font-bold text-ink">How to Fix High Bufferbloat</h2>
                         <div className="bg-surface border border-line rounded-2xl divide-y divide-line overflow-hidden">
                             {[
-                                { title: "1. Turn on Smart Queue Management (SQM / CAKE)", desc: "In your router admin settings, look for SQM, CAKE, or FQ-CoDel. It automatically stops downloads from blocking interactive packets." },
-                                { title: "2. Set QoS Bandwidth Caps (~90% of speed)", desc: "If SQM isn't available, cap your upload and download limits slightly below your ISP maximum so your router paces traffic cleanly." },
-                                { title: "3. Prefer Wired Ethernet Over Wi-Fi", desc: "A direct Cat6 Ethernet cable avoids wireless retries and shared channel jitter." },
+                                {
+                                    title: "1. Enable Smart Queue Management (SQM: CAKE or FQ-CoDel)",
+                                    desc: "In router settings (OpenWrt, UniFi, pfSense, OPNsense, or AsusWRT-Merlin), turn on SQM with CAKE or FQ-CoDel so tiny game and voice packets bypass heavy downloads.",
+                                },
+                                {
+                                    title: "2. Cap QoS Bandwidth at 90–95% of Line Speed",
+                                    desc: "If your ISP router lacks SQM, enable QoS and set upload/download limits slightly below your plan maximum so queues pace traffic before packets hit your modem.",
+                                },
+                                {
+                                    title: "3. Switch From Wi-Fi to Cat6 Ethernet for Gaming",
+                                    desc: "Eliminates wireless half-duplex airtime contention and retries that cause sudden ping spikes, packet delay, and hit-registration desync in Valorant or League of Legends.",
+                                },
                             ].map((tip) => (
                                 <div key={tip.title} className="p-4 sm:p-5 space-y-1">
                                     <h3 className="text-sm font-bold text-ink">{tip.title}</h3>
@@ -392,24 +407,42 @@ export default function BufferbloatPage() {
                     </div>
                 </section>
 
-                {/* Concise Educational Explainer */}
+                {/* 4-Step Methodology (Synced with HowTo Structured Data) */}
+                <section aria-labelledby="bufferbloat-steps-heading" className="space-y-4">
+                    <h2 id="bufferbloat-steps-heading" className="text-fluid-h2 font-bold text-ink">
+                        How to Run the Bufferbloat Test (4 Steps)
+                    </h2>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        {BUFFERBLOAT_HOWTO_STEPS.map((step) => (
+                            <div key={step.position} className="bg-surface border border-line rounded-2xl p-5 space-y-2">
+                                <span className="inline-flex items-center justify-center size-7 rounded-lg bg-well border border-line text-xs font-mono font-bold text-secondary">
+                                    {step.position}
+                                </span>
+                                <h3 className="text-sm font-bold text-ink">{step.name}</h3>
+                                <p className="text-xs text-muted leading-relaxed">{step.text}</p>
+                            </div>
+                        ))}
+                    </div>
+                </section>
+
+                {/* Gaming Lag & Loaded Latency Explainer */}
                 <section className="bg-surface border border-line rounded-2xl p-6 sm:p-8 space-y-4">
-                    <h2 className="text-fluid-h2 font-bold text-ink">Why Fast Connections Can Still Feel Sluggish</h2>
+                    <h2 className="text-fluid-h2 font-bold text-ink">Why Fast Connections Still Lag &amp; Desync in Games</h2>
                     <p className="text-sm text-muted leading-relaxed max-w-3xl">
-                        Paying for 500 Mbps or 1 Gbps gives you a wide highway, but traditional speed tests only check how wide the road is when empty. If a device uploads cloud photos or downloads updates at full throttle, bloated router memory queues trap tiny real-time voice and gaming packets behind bulky transfers.
+                        Paying for 500 Mbps or 1 Gbps gives you a wide highway, but normal speed tests only measure how wide the road is when empty. If someone streams video, uploads cloud backups, or downloads a patch, unmanaged router queues trap rapid UDP game inputs (such as Valorant, League of Legends, or CS2 packets) behind bulky transfers—turning a 20 ms idle ping into 180+ ms lag spikes and hit-registration desync.
                     </p>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-line text-xs">
                         <div>
-                            <div className="font-bold text-ink mb-1">Bandwidth (Mbps)</div>
-                            <p className="text-muted">Total volume moving per second—useful for large file downloads.</p>
-                        </div>
-                        <div>
-                            <div className="font-bold text-ink mb-1">Idle Ping (ms)</div>
-                            <p className="text-muted">Round-trip speed when the network is quiet.</p>
+                            <div className="font-bold text-ink mb-1">Idle Unloaded Ping (ms)</div>
+                            <p className="text-muted">Your baseline reaction speed when the network has zero congestion.</p>
                         </div>
                         <div>
                             <div className="font-bold text-primary mb-1">Loaded Ping Delta (+ms)</div>
-                            <p className="text-muted">How much delay climbs under traffic. Keeping this low prevents stutter.</p>
+                            <p className="text-muted">How much latency climbs under download and upload saturation—the true measure of bloat.</p>
+                        </div>
+                        <div>
+                            <div className="font-bold text-ink mb-1">Packet Jitter (ms)</div>
+                            <p className="text-muted">Inconsistent delay between packets that triggers rubberbanding, desync, and robotic voice audio.</p>
                         </div>
                     </div>
                 </section>

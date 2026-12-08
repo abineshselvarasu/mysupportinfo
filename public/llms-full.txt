@@ -44,15 +44,16 @@ MySupportInfo is engineered as a **100% client-side Web Application** built with
 * **Battery & Power:** Real-time charge level and charging status via `navigator.getBattery()`.
 
 ### Bufferbloat Latency Diagnostic (https://mysupportinfo.com/bufferbloat)
-Measures internet connection lag and packet queueing under load:
-1. **Unloaded Baseline Latency:** Measures idle ping to low-latency edge servers.
+Measures internet connection lag, gaming desync/ping spikes (e.g., Valorant, League of Legends, CS2), and packet queueing under load:
+1. **Unloaded Baseline Latency:** Measures idle ping when the network is quiet.
 2. **Download Latency Under Load:** Streams concurrent multi-threaded downloads while continuously measuring round-trip time (RTT) spikes.
 3. **Upload Latency Under Load:** Performs multi-threaded HTTP POST bursts while tracking latency inflation.
-4. **Scoring:** Assigns an official Bufferbloat Grade (A to F):
-   - **Grade A (0–5ms spike):** Ideal for competitive gaming, Discord, and 4K conferencing.
-   - **Grade B (6–30ms spike):** Minimal buffering delay during heavy transfers.
-   - **Grade C (31–60ms spike):** Moderate queue buildup under sustained load.
-   - **Grade D / F (61–100ms / > 100ms spike):** Noticeable to severe packet queueing causing voice cutouts, video freezes, and gaming lag.
+4. **Scoring:** Assigns an official Bufferbloat Grade (A to F) based on unloaded vs loaded latency delta:
+   - **Grade A (+0–5 ms spike):** Ideal for competitive gaming, Discord, and 4K conferencing.
+   - **Grade B (+6–30 ms spike):** Minimal buffering delay during heavy transfers.
+   - **Grade C (+31–60 ms spike):** Moderate queue buildup under sustained load.
+   - **Grade D / F (+61–100 ms / +100+ ms spike):** Noticeable to severe packet queueing causing voice cutouts, video freezes, and gaming lag.
+5. **Remediation:** Enable Smart Queue Management (SQM: CAKE or FQ-CoDel) on OpenWrt, UniFi, pfSense, OPNsense, or AsusWRT-Merlin, or set QoS bandwidth caps at 90–95% of plan speed.
 
 ---
 

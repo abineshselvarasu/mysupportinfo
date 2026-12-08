@@ -1,7 +1,10 @@
 export interface TestResult {
     download: number; // Mbps
     upload: number; // Mbps
-    latency: number; // ms delta (bloat spike)
+    latency: number; // ms overall bloat spike (p90 loaded delta)
+    idlePing: number; // ms unloaded baseline RTT
+    downloadBloat: number; // ms p90 delta during download load
+    uploadBloat: number; // ms p90 delta during upload load
     jitter: number; // ms
     grade: "A" | "B" | "C" | "D" | "F";
 }
@@ -14,10 +17,10 @@ export interface EngineSample {
     upload: number;
 }
 
-const DOWNLOAD_CHUNK_BYTES = 1572864; // 1.5 MB per stream request
-const UPLOAD_PAYLOAD_BYTES = 393216; // 384 KB per POST chunk (safe under serverless limits)
-const DOWNLOAD_MS = 2800;
-const UPLOAD_MS = 2200;
+const DOWNLOAD_CHUNK_BYTES = 2 * 1024 * 1024; // 2 MB per stream request
+const UPLOAD_PAYLOAD_BYTES = 524288; // 512 KB per POST chunk (safe under serverless limits)
+const DOWNLOAD_MS = 3500;
+const UPLOAD_MS = 3000;
 const IDLE_MS = 1200;
 
 function buildUploadPayload(): Uint8Array {
@@ -42,6 +45,11 @@ function percentile(values: number[], p: number): number {
     const sorted = [...values].sort((a, b) => a - b);
     const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1));
     return sorted[idx];
+}
+
+function computeDeltaMs(rtts: number[], baseline: number): number {
+    if (rtts.length === 0) return 0;
+    return Math.max(0, Math.round(percentile(rtts, 90) - baseline));
 }
 
 export class BufferbloatEngine {
@@ -82,7 +90,8 @@ export class BufferbloatEngine {
         const masterSignal = this.abortCtrl.signal;
 
         const allJitters: number[] = [];
-        const loadedRtts: number[] = [];
+        const dlLoadedRtts: number[] = [];
+        const ulLoadedRtts: number[] = [];
         const idleRtts: number[] = [];
 
         let lastRtt: number | null = null;
@@ -147,6 +156,7 @@ export class BufferbloatEngine {
         };
 
         const dlWorkers = [dlWorker(0), dlWorker(1), dlWorker(2)];
+        let dlScaledUp = false;
         const dlStart = performance.now();
         let lastTick = dlStart;
         const dlSamplesMbps: number[] = [];
@@ -165,11 +175,17 @@ export class BufferbloatEngine {
                 dlSamplesMbps.push(latestDownloadMbps);
             }
 
+            // Ramp up stream count on high-throughput links to saturate WAN queues
+            if (!dlScaledUp && elapsed >= 700 && latestDownloadMbps >= 150) {
+                dlScaledUp = true;
+                dlWorkers.push(dlWorker(3), dlWorker(4), dlWorker(5));
+            }
+
             const probe = await this.measureRtt(dlCtrl.signal);
             if (probe !== null) {
                 currentLatency = probe;
                 currentJitter = recordJitter(probe);
-                loadedRtts.push(probe);
+                dlLoadedRtts.push(probe);
             }
 
             const pct = Math.min(49, (elapsed / DOWNLOAD_MS) * 50);
@@ -216,6 +232,7 @@ export class BufferbloatEngine {
         };
 
         const ulWorkers = [ulWorker(0), ulWorker(1)];
+        let ulScaledUp = false;
         const ulStart = performance.now();
         lastTick = ulStart;
         const ulSamplesMbps: number[] = [];
@@ -234,11 +251,16 @@ export class BufferbloatEngine {
                 ulSamplesMbps.push(latestUploadMbps);
             }
 
+            if (!ulScaledUp && elapsed >= 600 && latestUploadMbps >= 80) {
+                ulScaledUp = true;
+                ulWorkers.push(ulWorker(2), ulWorker(3));
+            }
+
             const probe = await this.measureRtt(ulCtrl.signal);
             if (probe !== null) {
                 currentLatency = probe;
                 currentJitter = recordJitter(probe);
-                loadedRtts.push(probe);
+                ulLoadedRtts.push(probe);
             }
 
             const pct = 50 + Math.min(29, (elapsed / UPLOAD_MS) * 30);
@@ -280,9 +302,12 @@ export class BufferbloatEngine {
 
         const basePool = postIdleRtts.length > 0 ? postIdleRtts : idleRtts;
         const avgBase = basePool.length > 0 ? median(basePool) : initialBaseline;
+        const idlePing = Math.max(1, Math.round(avgBase));
+        const downloadBloat = computeDeltaMs(dlLoadedRtts, avgBase);
+        const uploadBloat = computeDeltaMs(ulLoadedRtts, avgBase);
+        const allLoadedRtts = [...dlLoadedRtts, ...ulLoadedRtts];
         // Use 90th percentile of loaded probes so a single transient OS tick doesn't skew grade
-        const loadedRef = loadedRtts.length > 0 ? percentile(loadedRtts, 90) : avgBase;
-        const bloatIncrease = Math.max(0, Math.round(loadedRef - avgBase));
+        const bloatIncrease = computeDeltaMs(allLoadedRtts, avgBase);
         const avgJitter =
             allJitters.length > 0
                 ? Math.max(1, Math.round(allJitters.reduce((a, b) => a + b, 0) / allJitters.length))
@@ -292,6 +317,9 @@ export class BufferbloatEngine {
             download: Math.round(latestDownloadMbps),
             upload: Math.round(latestUploadMbps),
             latency: bloatIncrease,
+            idlePing,
+            downloadBloat,
+            uploadBloat,
             jitter: avgJitter,
             grade: this.calculateGrade(bloatIncrease),
         };

@@ -323,8 +323,9 @@ export const ResultsCharts = ({ data, result }: ResultsChartsProps) => {
     const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
     const hasData = Boolean(data && data.length > 0);
 
-    // Derive calm idle baseline from Stabilization Phase (>=80%) when measured, or earliest sample
+    // Use engine-computed median baseline once complete; estimate from stabilization samples while streaming
     const derivedBaseline = useMemo(() => {
+        if (result?.idlePing) return result.idlePing;
         if (!hasData) return 15;
         const stableSamples = data.filter((d) => d.progress >= 80);
         if (stableSamples.length > 0) {
@@ -332,7 +333,7 @@ export const ResultsCharts = ({ data, result }: ResultsChartsProps) => {
             return Math.round(sum / stableSamples.length);
         }
         return Math.max(5, Math.min(...data.map((d) => d.latency)));
-    }, [data, hasData]);
+    }, [data, hasData, result]);
 
     const summary = useMemo(() => {
         if (!hasData) {
