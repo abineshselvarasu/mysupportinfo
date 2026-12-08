@@ -8,6 +8,32 @@ export interface DiagnosticFaqItem {
     a: string;
 }
 
+const EMAIL_SPLIT_RE = /([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/g;
+
+/**
+ * Renders plain-text FAQ answers with clickable mailto links for any email addresses
+ * while preserving plain string values for JSON-LD structured data.
+ */
+function renderAnswerWithEmailLinks(text: string, isOpen: boolean): React.ReactNode {
+    const parts = text.split(EMAIL_SPLIT_RE);
+    if (parts.length === 1) return text;
+
+    return parts.map((part, idx) =>
+        idx % 2 === 1 ? (
+            <a
+                key={`${idx}-${part}`}
+                href={`mailto:${part}`}
+                tabIndex={isOpen ? undefined : -1}
+                className="text-secondary font-semibold hover:underline underline-offset-2"
+            >
+                {part}
+            </a>
+        ) : (
+            <React.Fragment key={`${idx}-text`}>{part}</React.Fragment>
+        )
+    );
+}
+
 interface DiagnosticFaqSectionProps {
     title?: string;
     items: DiagnosticFaqItem[];
@@ -70,7 +96,7 @@ export default function DiagnosticFaqSection({
                                             isOpen ? "opacity-100" : "opacity-0"
                                         }`}
                                     >
-                                        {item.a}
+                                        {renderAnswerWithEmailLinks(item.a, isOpen)}
                                     </div>
                                 </div>
                             </div>

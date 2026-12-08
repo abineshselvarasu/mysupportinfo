@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useId } from "react";
 import { AlertCircle, X, Mail, Copy, Check, Terminal, ExternalLink } from "lucide-react";
 import { copyToClipboard } from "@/lib/clipboard";
+import { SITE_URL } from "@/lib/site-config";
 
 export interface ReportErrorModalProps {
     isOpen: boolean;
@@ -58,7 +59,7 @@ export default function ReportErrorModal({ isOpen, onClose, systemStats }: Repor
             `GPU/WebGL:   ${systemStats?.webglVendor || "Unknown"}`,
             `User Agent:  ${systemStats?.userAgent || (typeof navigator !== "undefined" ? navigator.userAgent : "Unknown")}`,
             `Timestamp:   ${new Date().toISOString()}`,
-            "Report URL:  https://mysupportinfo.com",
+            `Report URL:  ${SITE_URL}`,
         ].join("\n");
 
     const handleCopyPayload = async () => {
@@ -71,7 +72,7 @@ export default function ReportErrorModal({ isOpen, onClose, systemStats }: Repor
     const getMailtoLink = () => {
         const subject = encodeURIComponent(`Detection Error Report: ${selectedMetric.toUpperCase()} - MySupportInfo`);
         const body = encodeURIComponent(
-            `Hi MySupportInfo Team,\n\nI noticed an incorrect detection on https://mysupportinfo.com.\n\n` +
+            `Hi MySupportInfo Team,\n\nI noticed an incorrect detection on ${SITE_URL}.\n\n` +
             `Metric with issue: ${selectedMetric}\n` +
             `What I actually use: ${expectedValue || "[Please describe your real setup]"}\n` +
             `Additional notes: ${userNotes || "[Optional details]"}\n\n` +

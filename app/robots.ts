@@ -1,6 +1,5 @@
 import { MetadataRoute } from 'next';
-
-const BASE_URL = 'https://mysupportinfo.com';
+import { SITE_URL } from '@/lib/site-config';
 
 export const dynamic = 'force-static';
 
@@ -18,6 +17,6 @@ export default function robots(): MetadataRoute.Robots {
                 disallow: ['/private/'],
             },
         ],
-        sitemap: `${BASE_URL}/sitemap.xml`,
+        sitemap: `${SITE_URL}/sitemap.xml`,
     };
 }

@@ -1,3 +1,5 @@
+import { SITE_URL } from "@/lib/site-config";
+
 export interface DiagnosticExportData {
     browserName?: string;
     browserVersion?: string;
@@ -77,10 +79,10 @@ export function generateDiagnosticCSV(
         ["privacy", "Privacy & Security", "Do Not Track", data.doNotTrack || "Unspecified"],
         ["privacy", "Privacy & Security", "Global Privacy Control (GPC)", data.globalPrivacyControl || "Not Set"],
         ["meta", "Audit Metadata", "Audit Source", "MySupportInfo (mysupportinfo.com)"],
-        ["meta", "Audit Metadata", "Platform URL", "https://mysupportinfo.com"],
+        ["meta", "Audit Metadata", "Platform URL", SITE_URL],
         ["meta", "Audit Metadata", "Export Timestamp (UTC)", new Date().toISOString()],
         ["meta", "Audit Metadata", "Privacy Masking Applied", maskSensitive ? "Yes (IP & Location Redacted)" : "No"],
-        ["meta", "Audit Metadata", "Promotion & Referral", "Instant browser, OS & network diagnostics for IT support tickets: https://mysupportinfo.com"],
+        ["meta", "Audit Metadata", "Promotion & Referral", `Instant browser, OS & network diagnostics for IT support tickets: ${SITE_URL}`],
     ];
 
     // Filter by selectedFields if provided (always include meta)

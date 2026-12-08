@@ -1,4 +1,5 @@
 import type { PDFFont, PDFDocument } from "pdf-lib";
+import { SITE_URL } from "@/lib/site-config";
 
 export interface DiagnosticPdfItem {
     label: string;
@@ -319,7 +320,7 @@ export async function generateDiagnosticPDFBytes(report: DiagnosticPdfReport): P
     }
 
     drawTextTop(
-        "Client-side diagnostic snapshot generated in browser memory at https://mysupportinfo.com",
+        `Client-side diagnostic snapshot generated in browser memory at ${SITE_URL}`,
         cardX + padX,
         cardTop + 44,
         fonts.sans,
@@ -436,7 +437,7 @@ export async function generateDiagnosticPDFBytes(report: DiagnosticPdfReport): P
     drawRectTop(cardX, cardTop, cardW, cardH, undefined, cLine, 1);
 
     pdfDoc.setTitle("MySupportInfo Official Device Report");
-    pdfDoc.setCreator("MySupportInfo (https://mysupportinfo.com)");
+    pdfDoc.setCreator(`MySupportInfo (${SITE_URL})`);
     pdfDoc.setProducer("MySupportInfo Client-Side PDF Export");
 
     return pdfDoc.save();

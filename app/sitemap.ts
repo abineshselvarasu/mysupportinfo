@@ -1,54 +1,54 @@
 import { MetadataRoute } from 'next';
+import { SITE_URL } from '@/lib/site-config';
 
-const BASE_URL = 'https://mysupportinfo.com';
 const LAST_MODIFIED = new Date('2026-12-08T00:00:00.000Z');
 
 export default function sitemap(): MetadataRoute.Sitemap {
     return [
         {
-            url: BASE_URL,
+            url: SITE_URL,
             lastModified: LAST_MODIFIED,
             changeFrequency: 'daily',
             priority: 1.0,
         },
         {
-            url: `${BASE_URL}/what-is-my-browser`,
+            url: `${SITE_URL}/what-is-my-browser`,
             lastModified: LAST_MODIFIED,
             changeFrequency: 'daily',
             priority: 0.9,
         },
         {
-            url: `${BASE_URL}/what-is-my-ip`,
+            url: `${SITE_URL}/what-is-my-ip`,
             lastModified: LAST_MODIFIED,
             changeFrequency: 'daily',
             priority: 0.9,
         },
         {
-            url: `${BASE_URL}/what-is-my-screen-resolution`,
+            url: `${SITE_URL}/what-is-my-screen-resolution`,
             lastModified: LAST_MODIFIED,
             changeFrequency: 'daily',
             priority: 0.9,
         },
         {
-            url: `${BASE_URL}/bufferbloat`,
+            url: `${SITE_URL}/bufferbloat`,
             lastModified: LAST_MODIFIED,
             changeFrequency: 'weekly',
             priority: 0.9,
         },
         {
-            url: `${BASE_URL}/faq`,
+            url: `${SITE_URL}/faq`,
             lastModified: LAST_MODIFIED,
             changeFrequency: 'weekly',
             priority: 0.8,
         },
         {
-            url: `${BASE_URL}/privacy`,
+            url: `${SITE_URL}/privacy`,
             lastModified: LAST_MODIFIED,
             changeFrequency: 'monthly',
             priority: 0.4,
         },
         {
-            url: `${BASE_URL}/terms`,
+            url: `${SITE_URL}/terms`,
             lastModified: LAST_MODIFIED,
             changeFrequency: 'monthly',
             priority: 0.4,

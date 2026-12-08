@@ -24,6 +24,7 @@ import {
     getScreenOrientation,
 } from "@/lib/device-detect";
 import { fetchNetworkDiagnostics, scanWebRtcLeak } from "@/lib/network-detect";
+import { SITE_URL } from "@/lib/site-config";
 
 type TabType = "overview" | "network" | "browser" | "hardware" | "privacy";
 type AudienceMode = "simple" | "technical";
@@ -480,7 +481,7 @@ export default function Home() {
                     : "Standard Home / Mobile ISP"
             ),
             "",
-            line("Source:", "https://mysupportinfo.com"),
+            line("Source:", SITE_URL),
         ].join("\n");
     };
 
@@ -1133,20 +1134,20 @@ export default function Home() {
                             {
                                 "@type": "HowToStep",
                                 name: "Open MySupportInfo",
-                                text: "Navigate to https://mysupportinfo.com on any computer, tablet, or phone without installing software.",
-                                url: "https://mysupportinfo.com/#main-content",
+                                text: `Navigate to ${SITE_URL} on any computer, tablet, or phone without installing software.`,
+                                url: `${SITE_URL}/#main-content`,
                             },
                             {
                                 "@type": "HowToStep",
                                 name: "Review System Diagnostics",
                                 text: "Your browser version, operating system, public IP address, screen resolution, GPU, RAM, and WebRTC privacy status load instantly in under 3 seconds.",
-                                url: "https://mysupportinfo.com",
+                                url: SITE_URL,
                             },
                             {
                                 "@type": "HowToStep",
                                 name: "Export or Share Diagnostic Data",
                                 text: "Click 'Copy All Info' to copy raw text, or open 'Screenshot Report' to customize fields and export as a PNG image, PDF document, or CSV spreadsheet.",
-                                url: "https://mysupportinfo.com",
+                                url: SITE_URL,
                             },
                         ],
                     }),
@@ -1390,7 +1391,7 @@ export default function Home() {
                                                     )}
                                                 </div>
                                                 <p className="text-xs text-white/80">
-                                                    Client-side snapshot generated in browser memory at https://mysupportinfo.com
+                                                    Client-side snapshot generated in browser memory at {SITE_URL}
                                                 </p>
                                             </div>
                                             <div className="text-xs font-mono text-accent text-right">

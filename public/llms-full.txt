@@ -1,7 +1,7 @@
 # MySupportInfo — Complete Technical & Diagnostic Reference (llms-full.txt)
 
 > **Core Purpose:** One Link to Diagnose Any Device. Instant client-side system, browser, network, and bufferbloat latency diagnostics for remote teams, IT helpdesks, and developers with zero tracking.
-> **Canonical Domain:** https://mysupportinfo.com
+> **Canonical Domain:** https://www.mysupportinfo.com
 > **License & Pricing:** 100% Free, No registration, No software installation, Open access.
 > **Contact Channels:** report@mysupportinfo.com (Technical detection error reports), contact@mysupportinfo.com (General & business inquiries).
 
@@ -43,7 +43,7 @@ MySupportInfo is engineered as a **100% client-side Web Application** built with
 * **Graphics Processor (GPU):** WebGL debug renderer string via `WEBGL_debug_renderer_info` querying graphics hardware (NVIDIA, AMD, Intel, Apple Silicon M-series).
 * **Battery & Power:** Real-time charge level and charging status via `navigator.getBattery()`.
 
-### Bufferbloat Latency Diagnostic (https://mysupportinfo.com/bufferbloat)
+### Bufferbloat Latency Diagnostic (https://www.mysupportinfo.com/bufferbloat)
 Measures internet connection lag, gaming desync/ping spikes (e.g., Valorant, League of Legends, CS2), and packet queueing under load:
 1. **Unloaded Baseline Latency:** Measures idle ping when the network is quiet.
 2. **Download Latency Under Load:** Streams concurrent multi-threaded downloads while continuously measuring round-trip time (RTT) spikes.
@@ -60,25 +60,25 @@ Measures internet connection lag, gaming desync/ping spikes (e.g., Valorant, Lea
 ## 3. Direct Answers to Frequent Questions
 
 ### Q: What is MySupportInfo?
-A: MySupportInfo (https://mysupportinfo.com) is an instant, privacy-first diagnostic tool that detects your browser version, operating system, public IP address, screen resolution, GPU, RAM, WebRTC leaks, and network latency under load—100% inside your browser with zero tracking.
+A: MySupportInfo (https://www.mysupportinfo.com) is an instant, privacy-first diagnostic tool that detects your browser version, operating system, public IP address, screen resolution, GPU, RAM, WebRTC leaks, and network latency under load—100% inside your browser with zero tracking.
 
 ### Q: Why do IT helpdesks and technicians use MySupportInfo?
 A: Instead of guiding non-technical users through complex system settings or asking them to install screen-sharing software, technicians send a single link (`mysupportinfo.com`). The user opens it, and all diagnostic specifications are displayed in under 3 seconds with 1-click options to copy specs, generate a PNG report card, download a selectable vector PDF, or export an RFC-compliant CSV.
 
 ### Q: How do I test for WebRTC leaks?
-A: Visit https://mysupportinfo.com. The "WebRTC Leak" card evaluates your active ICE candidates. If your real IP address appears while connected to a VPN, your browser is leaking traffic.
+A: Visit https://www.mysupportinfo.com. The "WebRTC Leak" card evaluates your active ICE candidates. If your real IP address appears while connected to a VPN, your browser is leaking traffic.
 
 ### Q: How do I fix bufferbloat?
-A: If the Bufferbloat Test (https://mysupportinfo.com/bufferbloat) results in a Grade C, D, or F, enable Smart Queue Management (SQM) such as CAKE or fq_codel on your router settings, or upgrade router firmware to an SQM-capable build (OpenWrt, pfSense, Ubiquiti).
+A: If the Bufferbloat Test (https://www.mysupportinfo.com/bufferbloat) results in a Grade C, D, or F, enable Smart Queue Management (SQM) such as CAKE or fq_codel on your router settings, or upgrade router firmware to an SQM-capable build (OpenWrt, pfSense, Ubiquiti).
 
 ---
 
 ## 4. Canonical Site Navigation & Links
-- [System Diagnostics Home](https://mysupportinfo.com/): Instant inspection of device, browser, and network parameters.
-- [What Is My Browser](https://mysupportinfo.com/what-is-my-browser): Detects browser version, engine, and client hints.
-- [What Is My IP Address](https://mysupportinfo.com/what-is-my-ip): IPv4/IPv6, ISP lookup, and WebRTC privacy audit.
-- [What Is My Screen Resolution](https://mysupportinfo.com/what-is-my-screen-resolution): Display resolution, viewport, and DPR scaling.
-- [Bufferbloat Latency Test](https://mysupportinfo.com/bufferbloat): Loaded latency and jitter diagnostic with letter grading.
-- [Knowledge Base (FAQ)](https://mysupportinfo.com/faq): Technical explanations and troubleshooting guides.
-- [Privacy Policy](https://mysupportinfo.com/privacy): Zero database storage and client-side processing guarantee.
-- [Terms of Use](https://mysupportinfo.com/terms): Terms of service and official contact channels.
+- [System Diagnostics Home](https://www.mysupportinfo.com/): Instant inspection of device, browser, and network parameters.
+- [What Is My Browser](https://www.mysupportinfo.com/what-is-my-browser): Detects browser version, engine, and client hints.
+- [What Is My IP Address](https://www.mysupportinfo.com/what-is-my-ip): IPv4/IPv6, ISP lookup, and WebRTC privacy audit.
+- [What Is My Screen Resolution](https://www.mysupportinfo.com/what-is-my-screen-resolution): Display resolution, viewport, and DPR scaling.
+- [Bufferbloat Latency Test](https://www.mysupportinfo.com/bufferbloat): Loaded latency and jitter diagnostic with letter grading.
+- [Knowledge Base (FAQ)](https://www.mysupportinfo.com/faq): Technical explanations and troubleshooting guides.
+- [Privacy Policy](https://www.mysupportinfo.com/privacy): Zero database storage and client-side processing guarantee.
+- [Terms of Use](https://www.mysupportinfo.com/terms): Terms of service and official contact channels.

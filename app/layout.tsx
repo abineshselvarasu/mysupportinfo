@@ -4,6 +4,7 @@ import "./globals.css";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import { Analytics } from "@vercel/analytics/react";
+import { SITE_URL } from "@/lib/site-config";
 
 const plusJakarta = Plus_Jakarta_Sans({
   variable: "--font-sans",
@@ -18,7 +19,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://mysupportinfo.com"),
+  metadataBase: new URL(SITE_URL),
   applicationName: "MySupportInfo",
   title: {
     default: "My Support Info (MySupportInfo) — One Link to Diagnose Any Device",
@@ -141,7 +142,7 @@ export default function RootLayout({
                 "IP Address Checker",
                 "Browser Privacy Checker",
               ],
-              url: "https://mysupportinfo.com",
+              url: SITE_URL,
               description:
                 "What is my browser? Free IP, device info, and bufferbloat latency checker — instantly detect browser version, OS, IP address, GPU, RAM, screen size, WebRTC leaks, and network quality with zero tracking.",
             }),
@@ -154,7 +155,7 @@ export default function RootLayout({
               "@context": "https://schema.org",
               "@type": "WebApplication",
               name: "MySupportInfo — What Is My Browser, IP, Device & Bufferbloat Checker",
-              url: "https://mysupportinfo.com",
+              url: SITE_URL,
               description:
                 "Free browser, IP address, device info, and bufferbloat latency checker. Instantly inspect what browser and OS you're using, your public IP address, GPU, RAM, screen resolution, WebRTC leaks, and test network latency under load. Privacy-first — zero tracking, runs entirely in your browser.",
               applicationCategory: "UtilityApplication",
@@ -175,12 +176,12 @@ export default function RootLayout({
               publisher: {
                 "@type": "Organization",
                 name: "MySupportInfo",
-                url: "https://mysupportinfo.com",
+                url: SITE_URL,
               },
               creator: {
                 "@type": "Organization",
                 name: "MySupportInfo",
-                url: "https://mysupportinfo.com",
+                url: SITE_URL,
               },
             }),
           }}

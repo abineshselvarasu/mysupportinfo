@@ -1,6 +1,7 @@
 import type { DiagnosticFaqItem } from "@/components/ui/DiagnosticFaqSection";
+import { SITE_URL } from "@/lib/site-config";
 
-const BASE_URL = "https://mysupportinfo.com";
+const BASE_URL = SITE_URL;
 
 export interface ToolSchemaOptions {
     name: string;
