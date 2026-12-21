@@ -1,9 +1,11 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
-import { Shield, X, CheckCircle2, Ban, BarChart2, Cookie } from "lucide-react";
+import Link from "next/link";
+import { X, CheckCircle2, Cookie } from "lucide-react";
 import { useModalDialog } from "@/components/ui/useModalDialog";
 import { CONSENT_UPDATED_EVENT, COOKIE_PREFS_KEY } from "@/lib/consent";
+import { IP_CACHE_KEY, IP_CACHE_TTL } from "@/lib/network-detect";
 
 interface CookiePreferences {
     necessary: boolean;
@@ -12,6 +14,41 @@ interface CookiePreferences {
     timestamp: string;
 }
 
+const CHOICES = [
+    { allow: true, title: "Count my visits", text: "Helps us see which pages people find useful." },
+    { allow: false, title: "Don\u2019t count my visits", text: "Everything on the site still works the same." },
+];
+
+const THEME_LABELS: Record<string, string> = { light: "Light", dark: "Dark", system: "Same as your device" };
+
+/** Reads what this site has saved in the browser, so the dialog can show the real values. */
+function readSavedItems(): { label: string; value: string }[] {
+    let theme = "Nothing saved";
+    let ipLookup = "Nothing saved";
+    let choice = "Nothing saved";
+    try {
+        theme = THEME_LABELS[localStorage.getItem("msi_theme") || ""] || theme;
+
+        const lookup = JSON.parse(sessionStorage.getItem(IP_CACHE_KEY) || "null");
+        if (lookup) {
+            const minutesLeft = Math.ceil((lookup.ts + IP_CACHE_TTL - Date.now()) / 60000);
+            ipLookup = minutesLeft > 0 ? `Reused for ${minutesLeft} more min` : "Cleared when you close this tab";
+        }
+
+        const prefs: CookiePreferences | null = JSON.parse(localStorage.getItem(COOKIE_PREFS_KEY) || "null");
+        if (prefs) {
+            const date = new Date(prefs.timestamp).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+            choice = `${prefs.analytics ? "Count" : "Don\u2019t count"}, set ${date}`;
+        }
+    } catch {
+        // Storage is blocked or unreadable, so show what was read before the error
+    }
+    return [
+        { label: "Color theme", value: theme },
+        { label: "Your IP address result", value: ipLookup },
+        { label: "This choice", value: choice },
+    ];
+}
 
 export function CookiePreferencesButton({
     className = "",
@@ -38,7 +75,9 @@ export function CookiePreferencesButton({
 export default function CookieManager() {
     const [isOpen, setIsOpen] = useState(false);
     const [showBanner, setShowBanner] = useState(false);
-    const [analytics, setAnalytics] = useState(false);
+    /** Null until the visitor has chosen. */
+    const [analytics, setAnalytics] = useState<boolean | null>(null);
+    const [savedItems, setSavedItems] = useState<{ label: string; value: string }[]>([]);
     const [toastMessage, setToastMessage] = useState<string | null>(null);
 
     useEffect(() => {
@@ -57,7 +96,10 @@ export default function CookieManager() {
     }, []);
 
     useEffect(() => {
-        const handleOpen = () => setIsOpen(true);
+        const handleOpen = () => {
+            setSavedItems(readSavedItems());
+            setIsOpen(true);
+        };
         window.addEventListener("open-cookie-preferences", handleOpen);
         return () => window.removeEventListener("open-cookie-preferences", handleOpen);
     }, []);
@@ -82,7 +124,7 @@ export default function CookieManager() {
         setAnalytics(enableAnalytics);
         setShowBanner(false);
         setIsOpen(false);
-        setToastMessage("Privacy preferences saved");
+        setToastMessage(enableAnalytics ? "Saved. Your visits are counted." : "Saved. Your visits are not counted.");
         setTimeout(() => setToastMessage(null), 2500);
     }, []);
 
@@ -119,7 +161,7 @@ export default function CookieManager() {
                                 type="button"
                                 onClick={() => {
                                     setShowBanner(false);
-                                    setIsOpen(true);
+                                    window.dispatchEvent(new CustomEvent("open-cookie-preferences"));
                                 }}
                                 className="text-xs font-medium text-muted hover:text-ink transition-colors underline underline-offset-2 cursor-pointer px-1.5"
                             >
@@ -152,10 +194,10 @@ export default function CookieManager() {
                 </div>
             )}
 
-            {/* Preferences Dialog */}
+            {/* Preferences Dialog: a bottom sheet on phones, centred on larger screens */}
             {isOpen && (
                 <div
-                    className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+                    className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center sm:p-4"
                     role="dialog"
                     aria-modal="true"
                     aria-labelledby="cookie-preferences-title"
@@ -163,111 +205,85 @@ export default function CookieManager() {
                         if (e.target === e.currentTarget) setIsOpen(false);
                     }}
                 >
-                    <div ref={dialogRef} tabIndex={-1} className="focus:outline-none bg-surface text-ink border border-line-strong rounded-2xl shadow-elevated max-w-lg w-full overflow-hidden my-8">
-                        <div className="px-6 py-5 bg-brand text-white flex items-start justify-between gap-4 border-b border-white/10">
-                            <div className="flex items-center gap-3">
-                                <div className="size-9 rounded-lg bg-white/10 text-primary flex items-center justify-center flex-shrink-0">
-                                    <Shield size={18} aria-hidden="true" />
-                                </div>
-                                <div>
-                                    <h2 id="cookie-preferences-title" className="text-base font-bold text-white">
-                                        Cookie &amp; Privacy Preferences
+                    <div
+                        ref={dialogRef}
+                        tabIndex={-1}
+                        className="focus:outline-none animate-dialog-in bg-surface text-ink rounded-t-3xl sm:rounded-3xl shadow-elevated max-w-xl w-full max-h-[90vh] overflow-y-auto"
+                    >
+                        <div className="p-6 sm:p-8 space-y-6">
+                            <div className="flex items-start justify-between gap-4">
+                                <div className="space-y-2">
+                                    <h2 id="cookie-preferences-title" className="text-fluid-h2 font-extrabold text-ink">
+                                        Can we count your visits?
                                     </h2>
-                                    <p className="text-white/75 text-xs mt-0.5">
-                                        Diagnostics execute locally in browser memory.
+                                    <p className="text-sm text-muted leading-relaxed">
+                                        We use Vercel Analytics to count page views, with your country, browser and device type. It sets no cookies and never includes your report.
                                     </p>
                                 </div>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => setIsOpen(false)}
-                                aria-label="Close dialog"
-                                className="text-white/70 hover:text-white p-1.5 rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
-                            >
-                                <X size={18} aria-hidden="true" />
-                            </button>
-                        </div>
-
-                        <div className="p-6 space-y-3.5 max-h-[60vh] overflow-y-auto">
-                            <div className="p-4 rounded-xl border border-line bg-well/60 space-y-1.5">
-                                <div className="flex items-center justify-between gap-3">
-                                    <div className="flex items-center gap-2">
-                                        <CheckCircle2 size={15} className="text-secondary-ink" aria-hidden="true" />
-                                        <span className="font-semibold text-sm text-ink">Strictly Necessary Storage</span>
-                                    </div>
-                                    <span className="text-xs font-mono font-semibold text-secondary-ink">Always Active</span>
-                                </div>
-                                <p className="text-xs text-muted leading-relaxed">
-                                    Remembers theme selection, consent preferences, and a 5-minute session IP cache to prevent rate limits.
-                                </p>
+                                <button
+                                    type="button"
+                                    onClick={() => setIsOpen(false)}
+                                    aria-label="Close cookie preferences"
+                                    className="-mt-1.5 -mr-1.5 p-2 rounded-lg text-muted hover:text-ink hover:bg-hover transition-colors cursor-pointer flex-shrink-0"
+                                >
+                                    <X size={20} aria-hidden="true" />
+                                </button>
                             </div>
 
-                            <div className="p-4 rounded-xl border border-line bg-surface space-y-1.5">
-                                <div className="flex items-center justify-between gap-3">
-                                    <div className="flex items-center gap-2">
-                                        <BarChart2 size={15} className="text-primary-ink" aria-hidden="true" />
-                                        <span className="font-semibold text-sm text-ink">Anonymous Performance Analytics</span>
-                                    </div>
-                                    <button
-                                        type="button"
-                                        role="switch"
-                                        aria-checked={analytics}
-                                        aria-label="Toggle anonymous performance analytics"
-                                        onClick={() => setAnalytics((prev) => !prev)}
-                                        className={`w-11 h-6 flex items-center rounded-full p-0.5 transition-colors cursor-pointer border ${
-                                            analytics ? "bg-secondary border-secondary" : "bg-well border-line-strong"
-                                        }`}
-                                    >
-                                        <div
-                                            className={`bg-white size-5 rounded-full shadow-sm transform transition-transform duration-150 ${
-                                                analytics ? "translate-x-5" : "translate-x-0"
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                {CHOICES.map((choice) => {
+                                    const selected = analytics === choice.allow;
+                                    return (
+                                        <button
+                                            key={choice.title}
+                                            type="button"
+                                            aria-pressed={selected}
+                                            onClick={() => savePreferences(choice.allow)}
+                                            className={`flex flex-col items-start text-left p-4 rounded-2xl border-2 transition-colors cursor-pointer ${
+                                                selected
+                                                    ? "border-secondary bg-secondary/10"
+                                                    : "border-line-strong dark:border-white/25 hover:border-secondary dark:hover:border-secondary hover:bg-hover/50"
                                             }`}
-                                        />
-                                    </button>
-                                </div>
-                                <p className="text-xs text-muted leading-relaxed">
-                                    Aggregate page-view counts only via Vercel Analytics. Never collects IP logs or device identities.
-                                </p>
-                            </div>
-
-                            <div className="p-4 rounded-xl border border-line bg-well/40 space-y-1.5">
-                                <div className="flex items-center justify-between gap-3">
-                                    <div className="flex items-center gap-2">
-                                        <Ban size={15} className="text-muted" aria-hidden="true" />
-                                        <span className="font-semibold text-sm text-muted">Ad &amp; Behavioral Tracking</span>
-                                    </div>
-                                    <span className="text-xs font-mono text-muted">Never Used</span>
-                                </div>
-                                <p className="text-xs text-muted leading-relaxed">
-                                    Zero advertising trackers, marketing pixels, or data brokers.
-                                </p>
+                                        >
+                                            <span className="font-bold text-base text-ink">{choice.title}</span>
+                                            <span className="text-xs text-muted leading-relaxed mt-1">{choice.text}</span>
+                                            {selected && (
+                                                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-secondary-ink mt-3">
+                                                    <CheckCircle2 size={14} aria-hidden="true" />
+                                                    Your current choice
+                                                </span>
+                                            )}
+                                        </button>
+                                    );
+                                })}
                             </div>
                         </div>
 
-                        <div className="px-6 py-4 bg-well/60 border-t border-line flex flex-col-reverse sm:flex-row items-center justify-between gap-2.5">
-                            <button
-                                type="button"
-                                onClick={() => savePreferences(false)}
-                                className="w-full sm:w-auto px-4 py-2 rounded-lg border border-line-strong text-ink font-semibold text-xs hover:bg-hover transition-colors cursor-pointer"
-                            >
-                                Reject Non-Essential
-                            </button>
-                            <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
-                                <button
-                                    type="button"
-                                    onClick={() => savePreferences(analytics)}
-                                    className="flex-1 sm:flex-initial px-4 py-2 rounded-lg bg-brand text-white font-semibold text-xs hover:opacity-95 transition-opacity cursor-pointer"
-                                >
-                                    Save Choice
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => savePreferences(true)}
-                                    className="flex-1 sm:flex-initial px-4 py-2 rounded-lg bg-primary text-foreground font-bold text-xs hover:bg-primary-dark transition-colors cursor-pointer"
-                                >
-                                    Accept All
-                                </button>
+                        <div className="bg-well/50 border-t border-line p-6 sm:px-8 space-y-4">
+                            <div className="space-y-1">
+                                <h3 className="text-sm font-bold text-ink">Saved in your browser right now</h3>
+                                <p className="text-xs text-muted leading-relaxed">
+                                    The site needs these to work, so they are always on.
+                                </p>
                             </div>
+                            <dl className="divide-y divide-line text-xs">
+                                {savedItems.map((item) => (
+                                    <div key={item.label} className="flex items-baseline justify-between gap-4 py-2">
+                                        <dt className="text-muted">{item.label}</dt>
+                                        <dd className="font-semibold text-ink text-right">{item.value}</dd>
+                                    </div>
+                                ))}
+                            </dl>
+                            <p className="text-xs text-muted leading-relaxed">
+                                We never use ads or ad trackers.{" "}
+                                <Link
+                                    href="/privacy"
+                                    onClick={() => setIsOpen(false)}
+                                    className="text-secondary-ink font-semibold hover:underline"
+                                >
+                                    Read the Privacy Policy
+                                </Link>
+                            </p>
                         </div>
                     </div>
                 </div>

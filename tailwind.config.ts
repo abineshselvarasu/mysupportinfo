@@ -60,6 +60,15 @@ const config: Config = {
         "2xl": "1.125rem",
         "3xl": "1.5rem",
       },
+      keyframes: {
+        "dialog-in": {
+          from: { opacity: "0", transform: "translateY(12px)" },
+          to: { opacity: "1", transform: "translateY(0)" },
+        },
+      },
+      animation: {
+        "dialog-in": "dialog-in 200ms ease-out",
+      },
       boxShadow: {
         subtle: "0 1px 2px rgba(0, 41, 36, 0.05), 0 8px 24px -12px rgba(0, 41, 36, 0.10)",
         elevated: "0 2px 6px rgba(0, 41, 36, 0.06), 0 18px 40px -18px rgba(0, 41, 36, 0.18)",

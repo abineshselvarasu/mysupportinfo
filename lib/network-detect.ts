@@ -8,8 +8,8 @@ export interface NetworkDiagnostics {
     vpnDetected: boolean;
 }
 
-const IP_CACHE_KEY = "msi_ip_v4";
-const IP_CACHE_TTL = 5 * 60 * 1000;
+export const IP_CACHE_KEY = "msi_ip_v4";
+export const IP_CACHE_TTL = 5 * 60 * 1000;
 const LOOKUP_TIMEOUT_MS = 3000;
 
 export const VPN_ASN_KEYWORDS = [
