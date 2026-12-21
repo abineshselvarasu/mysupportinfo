@@ -66,7 +66,7 @@ export default function WhatIsMyBrowserClient({ faqs }: { faqs: DiagnosticFaqIte
                 </nav>
 
                 <div className="space-y-3">
-                    <p className="text-xs font-bold uppercase tracking-wider text-primary">
+                    <p className="text-xs font-bold uppercase tracking-wider text-primary-ink">
                         Browser Version, Engine &amp; User-Agent Inspector
                     </p>
                     <h1 className="text-fluid-hero font-extrabold text-ink tracking-tight leading-tight">
@@ -100,11 +100,11 @@ export default function WhatIsMyBrowserClient({ faqs }: { faqs: DiagnosticFaqIte
                         </div>
 
                         <div className="flex flex-wrap gap-2">
-                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-secondary/10 border border-secondary/25 text-xs font-semibold text-secondary">
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-secondary/10 border border-secondary/25 text-xs font-semibold text-secondary-ink">
                                 <CheckCircle2 size={13} aria-hidden="true" />
                                 JavaScript On
                             </span>
-                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-secondary/10 border border-secondary/25 text-xs font-semibold text-secondary">
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-secondary/10 border border-secondary/25 text-xs font-semibold text-secondary-ink">
                                 <CheckCircle2 size={13} aria-hidden="true" />
                                 Cookies {details ? (details.cookiesEnabled ? "Enabled" : "Blocked") : "…"}
                             </span>
@@ -126,14 +126,14 @@ export default function WhatIsMyBrowserClient({ faqs }: { faqs: DiagnosticFaqIte
                         </div>
                         <div className="p-4 sm:p-5 space-y-1 bg-surface">
                             <span className="text-xs text-muted font-medium block">JS Status</span>
-                            <span className="font-bold text-sm text-secondary">{details ? "Active" : "…"}</span>
+                            <span className="font-bold text-sm text-secondary-ink">{details ? "Active" : "…"}</span>
                         </div>
                     </div>
 
                     <div className="p-6 sm:p-8 border-t border-line space-y-2.5">
                         <div className="flex items-center justify-between gap-2">
                             <span className="text-xs font-bold text-ink inline-flex items-center gap-1.5">
-                                <Terminal size={13} className="text-primary" aria-hidden="true" />
+                                <Terminal size={13} className="text-primary-ink" aria-hidden="true" />
                                 Full User-Agent String
                             </span>
                             <button
@@ -161,14 +161,14 @@ export default function WhatIsMyBrowserClient({ faqs }: { faqs: DiagnosticFaqIte
                     <h2 className="text-fluid-h2 font-bold text-ink">Major Browser Engines Explained</h2>
                     <div className="bg-surface border border-line rounded-2xl divide-y md:divide-y-0 md:divide-x divide-line grid grid-cols-1 md:grid-cols-3">
                         <div className="p-6 space-y-2">
-                            <span className="text-xs font-mono font-bold text-primary">Blink</span>
+                            <span className="text-xs font-mono font-bold text-primary-ink">Blink</span>
                             <h3 className="font-bold text-base text-ink">Chromium Family</h3>
                             <p className="text-xs text-muted leading-relaxed">
                                 Powers Google Chrome, Microsoft Edge, Brave, Opera, and Vivaldi alongside the V8 JavaScript engine.
                             </p>
                         </div>
                         <div className="p-6 space-y-2">
-                            <span className="text-xs font-mono font-bold text-secondary">Gecko</span>
+                            <span className="text-xs font-mono font-bold text-secondary-ink">Gecko</span>
                             <h3 className="font-bold text-base text-ink">Mozilla Firefox</h3>
                             <p className="text-xs text-muted leading-relaxed">
                                 Independent open-source engine focused on standards compliance and enhanced tracking isolation.
@@ -206,10 +206,10 @@ export default function WhatIsMyBrowserClient({ faqs }: { faqs: DiagnosticFaqIte
                         ].map((item) => (
                             <Link key={item.href} href={item.href} className="group p-4 rounded-xl bg-surface border border-line hover:border-line-strong transition-colors flex items-center justify-between gap-2">
                                 <div>
-                                    <div className="font-bold text-sm text-ink group-hover:text-primary transition-colors">{item.title}</div>
+                                    <div className="font-bold text-sm text-ink group-hover:text-primary-ink transition-colors">{item.title}</div>
                                     <p className="text-xs text-muted mt-0.5">{item.desc}</p>
                                 </div>
-                                <ArrowRight size={15} className="text-muted group-hover:text-primary transition-colors flex-shrink-0" aria-hidden="true" />
+                                <ArrowRight size={15} className="text-muted group-hover:text-primary-ink transition-colors flex-shrink-0" aria-hidden="true" />
                             </Link>
                         ))}
                     </div>

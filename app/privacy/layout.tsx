@@ -3,22 +3,20 @@ import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: "Privacy Policy",
   description:
-    "MySupportInfo privacy policy. We process all data client-side only — nothing is stored or shared. GDPR and CCPA compliant.",
+    "How MySupportInfo handles your data: device details are read in your browser, reports are never stored, analytics are opt-in, and every outside service is listed.",
   keywords: [
     "privacy policy",
     "GDPR compliant",
     "CCPA compliant",
     "no tracking",
-    "client-side only",
     "data privacy",
     "MySupportInfo privacy",
-    "no data collection",
   ],
   alternates: { canonical: "/privacy" },
   openGraph: {
     title: "Privacy Policy | MySupportInfo",
     description:
-      "Zero tracking cookies, fully GDPR compliant, client-side only data processing. Your data never leaves your device.",
+      "Device details are read in your browser, reports are never stored, analytics are opt-in, and every outside service is listed.",
     url: "/privacy",
     images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "MySupportInfo Privacy Policy" }],
   },
@@ -26,7 +24,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Privacy Policy | MySupportInfo",
     description:
-      "Zero tracking cookies, fully GDPR compliant, client-side only data processing. Your data never leaves your device.",
+      "Device details are read in your browser, reports are never stored, analytics are opt-in, and every outside service is listed.",
     images: ["/og-image.png"],
   },
 };

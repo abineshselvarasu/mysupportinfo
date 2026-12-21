@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState, useEffect, useId } from "react";
+import React, { useState, useId } from "react";
 import { AlertCircle, X, Mail, Copy, Check, Terminal, ExternalLink } from "lucide-react";
 import { copyToClipboard } from "@/lib/clipboard";
 import { SITE_URL } from "@/lib/site-config";
+import { useModalDialog } from "@/components/ui/useModalDialog";
 
 export interface ReportErrorModalProps {
     isOpen: boolean;
@@ -27,20 +28,7 @@ export default function ReportErrorModal({ isOpen, onClose, systemStats }: Repor
     const [userNotes, setUserNotes] = useState<string>("");
     const [copied, setCopied] = useState<boolean>(false);
 
-    useEffect(() => {
-        document.body.style.overflow = isOpen ? "hidden" : "";
-        return () => {
-            document.body.style.overflow = "";
-        };
-    }, [isOpen]);
-
-    useEffect(() => {
-        const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === "Escape" && isOpen) onClose();
-        };
-        window.addEventListener("keydown", handleKeyDown);
-        return () => window.removeEventListener("keydown", handleKeyDown);
-    }, [isOpen, onClose]);
+    const dialogRef = useModalDialog(isOpen, onClose);
 
     if (!isOpen) return null;
 
@@ -102,7 +90,7 @@ export default function ReportErrorModal({ isOpen, onClose, systemStats }: Repor
             aria-modal="true"
             aria-labelledby={titleId}
         >
-            <div className="relative w-full max-w-2xl bg-surface text-ink border border-line-strong shadow-elevated rounded-2xl flex flex-col max-h-[90vh] overflow-hidden my-auto">
+            <div ref={dialogRef} tabIndex={-1} className="focus:outline-none relative w-full max-w-2xl bg-surface text-ink border border-line-strong shadow-elevated rounded-2xl flex flex-col max-h-[90vh] overflow-hidden my-auto">
                 <div className="flex items-start justify-between p-5 sm:p-6 border-b border-line bg-well/40">
                     <div className="flex items-start gap-3">
                         <div className="size-10 rounded-xl bg-primary text-foreground flex items-center justify-center flex-shrink-0">
@@ -139,7 +127,7 @@ export default function ReportErrorModal({ isOpen, onClose, systemStats }: Repor
                                     onClick={() => setSelectedMetric(m.id)}
                                     className={`px-3 py-2 rounded-lg text-xs font-semibold border transition-colors text-left cursor-pointer ${
                                         selectedMetric === m.id
-                                            ? "bg-secondary text-white border-secondary"
+                                            ? "bg-secondary-strong text-white border-secondary-strong"
                                             : "bg-canvas text-ink border-line hover:border-line-strong"
                                     }`}
                                 >
@@ -180,7 +168,7 @@ export default function ReportErrorModal({ isOpen, onClose, systemStats }: Repor
                     <div>
                         <div className="flex items-center justify-between mb-1.5">
                             <span className="text-xs font-semibold text-muted inline-flex items-center gap-1.5">
-                                <Terminal size={13} className="text-primary" aria-hidden="true" />
+                                <Terminal size={13} className="text-primary-ink" aria-hidden="true" />
                                 Telemetry Snapshot Included
                             </span>
                             <span className="text-2xs font-mono text-muted">Generated locally</span>
@@ -196,7 +184,7 @@ export default function ReportErrorModal({ isOpen, onClose, systemStats }: Repor
                     </div>
 
                     <div className="p-3.5 rounded-xl bg-well/60 border border-line flex items-start gap-2.5 text-xs text-muted">
-                        <Mail size={16} className="text-primary mt-0.5 flex-shrink-0" aria-hidden="true" />
+                        <Mail size={16} className="text-primary-ink mt-0.5 flex-shrink-0" aria-hidden="true" />
                         <div>
                             Direct email: <a href="mailto:report@mysupportinfo.com" className="font-semibold text-ink underline underline-offset-2">report@mysupportinfo.com</a>{" "}
                             &middot; <a href="mailto:contact@mysupportinfo.com" className="font-semibold text-ink underline underline-offset-2">contact@mysupportinfo.com</a>
@@ -212,7 +200,7 @@ export default function ReportErrorModal({ isOpen, onClose, systemStats }: Repor
                             onClick={handleCopyPayload}
                             className="px-4 py-2 rounded-lg border border-line-strong bg-surface text-ink font-semibold text-xs hover:bg-hover transition-colors inline-flex items-center gap-1.5 cursor-pointer"
                         >
-                            {copied ? <Check size={14} className="text-secondary" aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+                            {copied ? <Check size={14} className="text-secondary-ink" aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
                             <span>{copied ? "Copied" : "Copy Details"}</span>
                         </button>
                         <a

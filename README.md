@@ -1,105 +1,115 @@
-# &#128737;&#65039; MySupportInfo
+# MySupportInfo
 
-**MySupportInfo** is a premium, privacy-first, client-side system diagnostic and network speed/stability testing tool. Built with modern web technologies, it features an aesthetic, high-fidelity **Neobrutalist Design System** that is both highly interactive and instantly responsive. 
+A free tool that shows a visitor's browser, device and network details, and packages them into a report they can send to IT support. It also includes a bufferbloat test that measures latency under load.
 
-It enables users and IT support teams to instantly analyze a device's technical specifications, view browser characteristics, and run a professional-grade **Bufferbloat Latency Diagnostic**—all with **100% client-side execution** and **zero data logging**.
+**Live site:** https://www.mysupportinfo.com
 
----
+## Features
 
-## &#10024; Key Features
+### Device and browser details
 
-### &#128187; Advanced Device & Browser Diagnostics
-- **Core Detection:** Instantly detects Operating System (Windows, macOS, Linux, Android, iOS) and Browser name/version (Chrome, Edge, Firefox, Safari, Opera).
-- **Display Properties:** Captures Screen Resolution, Viewport Size, and Device Pixel Ratio (DPR) with real-time automatic updating upon resizing or zooming.
-- **Hardware Profile:** Estimates available RAM, logical CPU Core counts, and detects the physical GPU/WebGL renderer.
-- **Network Metadata:** Shows estimated connection type, downlink speed, idle round-trip latency, and public IP address.
-- **Privacy Signals:** Detects "Do Not Track" headers, browser cookie persistence settings, and local timezone details.
-- **Screenshot Report:** Allows downloading a visual `.png` card of the diagnostic orb instantly using client-side canvas rendering.
+- Browser, version, engine and operating system
+- Screen resolution, viewport, pixel ratio, HDR support and pointer type
+- CPU threads and architecture, GPU, WebGL and WebGPU support, and approximate RAM
+- Public IPv4 and IPv6, ISP, approximate location and a WebRTC leak check
 
-### &#9889; Professional Bufferbloat Diagnostic
-- **Real-Time Simulation:** Simulates multi-phase network load (download saturation, upload saturation, and stabilization) to measure baseline vs. loaded latency.
-- **Interactive Charting:** Fully custom, responsive SVG graphs mapping real-time download speed, loaded latency spikes, and base latency.
-- **Grade & Assessment:** Analyzes network Quality of Experience (QoE) and awards an official grade (`A` through `F`) based on bufferbloat ms increase, complete with action-oriented tips to fix poor network performance (SQM, QoS limits, etc.).
+Browsers limit what a website can see. RAM, for example, is a rounded value and can be lower than the real amount. The [glossary](https://www.mysupportinfo.com/glossary) explains how each value is detected.
 
-### &#128274; Uncompromising Volatile Privacy
-- **Client-Side Processing:** All computations, user-agent parsing, and load testing are executed directly in the browser sandbox.
-- **Zero Tracking:** No persistent cookies, analytics databases, database logging, or tracking IDs. GDPR and CCPA compliant by design.
+### Reports
 
----
+- PNG report card, PDF with selectable text, CSV and copy as text
+- Share link, with the report encoded in the URL
+- Option to hide the IP address and location
 
-## &#128736;&#65039; Technology Stack
+### Bufferbloat test
 
-- **Framework:** [Next.js 15](https://nextjs.org/) (App Router architecture)
-- **Language:** [TypeScript](https://www.typescriptlang.org/) (Strict type safety)
-- **Styling:** [Tailwind CSS](https://tailwindcss.com/) with a curated Neobrutalist design palette
-- **Animations:** [Framer Motion](https://www.framer.com/motion/) for smooth, premium micro-interactions
-- **Utilities:** `html2canvas` for client-side report rendering, `lucide-react` for iconography
-- **Fonts:** [Inter](https://fonts.google.com/specimen/Inter) (modern sans-serif) and [Cormorant Garamond](https://fonts.google.com/specimen/Cormorant+Garamond) (serif details)
+- Measures idle latency, then latency while downloading and uploading
+- Shows a live bandwidth and latency chart
+- Grades the 90th percentile latency increase:
 
----
+| Grade | Added latency |
+| :---- | :------------ |
+| A | 5 ms or less |
+| B | 6–30 ms |
+| C | 31–60 ms |
+| D | 61–100 ms |
+| F | Over 100 ms |
 
-## &#128194; Project Structure
+## Privacy
 
-```text
-mysupportinfo/
-├── app/
-│   ├── bufferbloat/        # Bufferbloat latency test page & layout (SEO optimized)
-│   ├── faq/                # FAQ Knowledge Base & layout
-│   ├── privacy/            # Privacy Policy & compliance center
-│   ├── globals.css         # Tailwind global layer directives and classes
-│   ├── layout.tsx          # Root Layout (Fonts, Google Analytics & WebApplication Schema)
-│   ├── page.tsx            # Main System Diagnostics dashboard
-│   ├── robots.ts           # Dynamic SEO robots.txt rules
-│   └── sitemap.ts          # Dynamic XML Sitemap generator
-├── components/
-│   ├── bufferbloat/
-│   │   └── ResultsCharts.tsx # Custom Neobrutalist SVG charts (Real-time speed & latency)
-│   ├── layout/
-│   │   ├── Header.tsx      # Responsive header with path-active styling
-│   │   └── Footer.tsx      # Privacy badge & active client-footprint tracker
-│   └── ui/
-│       └── FadeIn.tsx      # Custom Framer Motion scroll/reveal component
-├── lib/
-│   └── bufferbloat-engine.ts # Simulation engine for network latency under load
-├── tailwind.config.ts      # Custom Neobrutalist design system config (colors, shadows, borders)
-└── tsconfig.json           # TypeScript configuration
-```
+Device and browser detection runs in the browser, and the project has no database or user accounts. Some features do make network requests:
 
----
+| Feature | Service contacted |
+| :------ | :---------------- |
+| IP, ISP and location lookup | `ipapi.co`, with `ipwho.is` and `api.ipify.org` as fallbacks |
+| IPv6 check | `api64.ipify.org` |
+| WebRTC leak check | `stun.l.google.com` |
+| Ad blocker check | `pagead2.googlesyndication.com` |
+| Bufferbloat test | This site's `/api/speedtest` route |
+| Page view statistics | Vercel Analytics |
 
-## &#128640; Getting Started
+IP lookup results are cached in `sessionStorage` for five minutes. Share links hold the report after `#`, which browsers do not send to the server. Page view statistics load only after the visitor accepts them.
 
-To run the project locally or in a development sandbox, follow these steps:
+## Tech stack
 
-### 1. Install Dependencies
+- [Next.js 15](https://nextjs.org/) (App Router) and React 19
+- TypeScript
+- Tailwind CSS 3
+- `html2canvas` for PNG reports, `pdf-lib` for PDF reports
+- `lucide-react` icons
+- Plus Jakarta Sans and JetBrains Mono fonts
+- Hosted on Vercel
+
+## Getting started
+
+Requires Node.js 22 or later.
+
 ```bash
 npm install
-```
-
-### 2. Run the Development Server
-```bash
 npm run dev
 ```
-Open [http://localhost:3000](http://localhost:3000) in your browser to view the application.
 
-### 3. Build for Production
-To build a production bundle and run the server:
-```bash
-npm run build
-npm start
+Open http://localhost:3000. No environment variables are needed.
+
+| Command | Purpose |
+| :------ | :------ |
+| `npm run dev` | Start the development server |
+| `npm run lint` | Run ESLint |
+| `npx tsc --noEmit` | Check types |
+| `npm run build` | Create a production build |
+| `npm start` | Serve the production build |
+
+## Project structure
+
+```text
+app/
+  page.tsx                        Main diagnostics dashboard
+  api/speedtest/route.ts          Ping, download and upload endpoint
+  bufferbloat/                    Bufferbloat test
+  what-is-my-browser/             Browser tool
+  what-is-my-ip/                  IP address tool
+  what-is-my-screen-resolution/   Screen tool
+  glossary/  faq/                 Reference pages
+  privacy/  terms/                Legal pages
+  sitemap.ts  robots.ts           Search engine files
+components/
+  bufferbloat/                    Results charts
+  layout/                         Header and footer
+  ui/                             Modals, theme toggle and shared UI
+lib/
+  device-detect.ts                Browser and hardware detection
+  network-detect.ts               IP lookup and WebRTC check
+  bufferbloat-engine.ts           Speed and latency test
+  export-csv.ts  export-pdf.ts    Report exports
+  report-share.ts                 Share link encoding
+  consent.ts                      Analytics consent
+  seo-schema.ts  site-config.ts   Structured data and site URL
+public/
+  llms.txt  llms-full.txt         Site summaries for AI tools
 ```
 
----
+The site URL is set in `lib/site-config.ts`. When adding a page, also add it to `app/sitemap.ts`.
 
-## &#128200; SEO & Schema Implementations
+## License
 
-- **Metadata API:** Dynamic per-page page title templates, descriptive meta descriptions, custom keywords, and correct OpenGraph / Twitter Card configurations.
-- **Canonical URLs:** Structured `alternates: { canonical: ... }` on all layouts to prevent duplicate indexing.
-- **Structured JSON-LD Schema:** Embeds `WebApplication` rich snippets (Schema.org) dynamically in the root layout head containing application category, free pricing offers, target operating systems, and detailed features.
-- **Search Engine Discovery:** Custom-coded automated [sitemap.ts](https://github.com/) and [robots.ts](https://github.com/) endpoints to maximize discoverability.
-
----
-
-## &#128737;&#65039; License
-
-This project is licensed under the MIT License. See [LICENSE](./LICENSE) for details.
+Released under the [MIT License](./LICENSE).

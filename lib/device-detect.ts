@@ -7,7 +7,7 @@ type NavigatorWithHints = Navigator & {
         platform?: string;
         getHighEntropyValues?: (
             hints: string[]
-        ) => Promise<{ platform?: string; architecture?: string; bitness?: string }>;
+        ) => Promise<{ platform?: string; platformVersion?: string; architecture?: string; bitness?: string }>;
     };
 };
 
@@ -169,25 +169,62 @@ export function detectJsHeapMemory(): string {
 
 function platformToOS(platform: string, ua: string): string | null {
     const value = platform.toLowerCase();
-    const hasTouch = typeof navigator !== "undefined" && navigator.maxTouchPoints > 0;
+    const touchPoints = typeof navigator !== "undefined" ? navigator.maxTouchPoints : 0;
 
     if (value.includes("android")) return "Android";
     if (value.includes("ios") || value.includes("iphone") || value.includes("ipad")) return "iOS";
-    if (value.includes("windows") || value.includes("win")) return "Windows";
+    if (value.includes("mac")) return ua.includes("Macintosh") && touchPoints > 1 ? "iPadOS" : "macOS";
+    if (value.includes("win")) return "Windows";
     if (value.includes("chrome os") || value.includes("cros")) return "ChromeOS";
-    if (value.includes("mac")) {
-        return ua.includes("Macintosh") && hasTouch ? "iPadOS" : "macOS";
-    }
-    if (value.includes("linux")) {
-        if (/Android/i.test(ua)) return "Android";
-        if (hasTouch) return "Android/Linux Tablet";
-        return "Linux";
-    }
+    if (value.includes("linux")) return /Android/i.test(ua) ? "Android" : "Linux";
     return null;
 }
 
 /**
- * Detects host operating system using User-Agent Client Hints with UA & platform fallbacks.
+ * Adds the OS release to its name. Client Hints give the real version; the User-Agent
+ * string is only used where browsers still report it truthfully.
+ */
+export function describeOS(name: string, ua: string, hintVersion = ""): string {
+    const parts = hintVersion.split(".").map((n) => Number.parseInt(n, 10));
+    const major = parts[0];
+    const hasHint = Number.isFinite(major);
+    const minor = parts[1] > 0 ? `.${parts[1]}` : "";
+
+    if (name === "Windows") {
+        // Client Hints report the Windows API contract version: 13+ is Windows 11, 1-12 is Windows 10
+        if (hasHint && major >= 13) return "Windows 11";
+        if (hasHint && major >= 1) return "Windows 10";
+        if (hasHint) return "Windows 8.1 or older";
+        // The User-Agent says "NT 10.0" on both Windows 10 and 11
+        if (/Windows NT 10\.0/.test(ua)) return "Windows 10 or 11";
+        if (/Windows NT 6\.[23]/.test(ua)) return "Windows 8";
+        if (/Windows NT 6\.1/.test(ua)) return "Windows 7";
+        return name;
+    }
+    if (name === "macOS") {
+        // The macOS version in the User-Agent is frozen at 10.15.7, so only hints are reliable
+        return hasHint && major >= 10 ? `macOS ${major}${minor}` : name;
+    }
+    if (name === "Android") {
+        if (hasHint && major > 0) return `Android ${major}${minor}`;
+        const version = ua.match(/Android (\d+(?:\.\d+)?)/)?.[1];
+        // Chrome sends a fixed "Android 10; K" to hide the real version
+        return version && !/Android 10; K\)/.test(ua) ? `Android ${version}` : name;
+    }
+    if (name === "iOS" || name === "iPadOS") {
+        // From version 26 Safari freezes the OS number but keeps its own version in step with it
+        const safari = ua.match(/Version\/(\d+)(?:\.(\d+))?/);
+        if (safari && Number(safari[1]) >= 26) return `${name} ${safari[1]}${Number(safari[2]) > 0 ? `.${safari[2]}` : ""}`;
+        const os = ua.match(/(?:iPhone )?OS (\d+)_(\d+)/);
+        const isFrozenDesktopUa = ua.includes("Macintosh");
+        return os && !isFrozenDesktopUa ? `${name} ${os[1]}${Number(os[2]) > 0 ? `.${os[2]}` : ""}` : name;
+    }
+    return name;
+}
+
+/**
+ * Detects the operating system and its version using User-Agent Client Hints,
+ * with User-Agent and platform fallbacks.
  */
 export async function detectOSName(uaArg?: string): Promise<string> {
     if (typeof navigator === "undefined") return "Unknown OS";
@@ -195,24 +232,73 @@ export async function detectOSName(uaArg?: string): Promise<string> {
     const nav = navigator as NavigatorWithHints;
 
     try {
-        const hints = await nav.userAgentData?.getHighEntropyValues?.(["platform"]);
+        const hints = await nav.userAgentData?.getHighEntropyValues?.(["platform", "platformVersion"]);
         const osFromHints = platformToOS(hints?.platform || nav.userAgentData?.platform || "", ua);
-        if (osFromHints) return osFromHints;
+        if (osFromHints) return describeOS(osFromHints, ua, hints?.platformVersion);
     } catch {
         // Ignore unavailable high-entropy hints
     }
 
-    const platform = platformToOS(navigator.platform || "", ua);
-    if (platform && platform !== "Linux") return platform;
+    let name = platformToOS(navigator.platform || "", ua);
+    if (!name || name === "Linux" || name === "iOS") {
+        if (/Android/i.test(ua)) name = "Android";
+        else if (/iPad/i.test(ua)) name = "iPadOS";
+        else if (/iPhone|iPod/i.test(ua)) name = "iOS";
+        else if (/Windows NT|Win64|Win32/i.test(ua)) name = "Windows";
+        else if (/CrOS/i.test(ua)) name = "ChromeOS";
+        else if (/Macintosh|Mac OS X/i.test(ua)) name = navigator.maxTouchPoints > 1 ? "iPadOS" : "macOS";
+        else if (/Linux/i.test(ua)) name = "Linux";
+    }
+    return name ? describeOS(name, ua) : "Unknown OS";
+}
 
-    if (/Android/i.test(ua)) return "Android";
-    if (/iPad/i.test(ua)) return "iPadOS";
-    if (/iPhone|iPod/i.test(ua)) return "iOS";
-    if (/Windows NT|Win64|Win32/i.test(ua)) return "Windows";
-    if (/CrOS/i.test(ua)) return "ChromeOS";
-    if (/Macintosh|Mac OS X/i.test(ua)) return navigator.maxTouchPoints > 1 ? "iPadOS" : "macOS";
-    if (/Linux/i.test(ua)) return navigator.maxTouchPoints > 0 ? "Android/Linux Tablet" : "Linux";
-    return platform || "Unknown OS";
+/** Reads the graphics card name through WebGL. */
+export function detectGpuRenderer(): string {
+    try {
+        const gl = document.createElement("canvas").getContext("webgl");
+        const info = gl?.getExtension("WEBGL_debug_renderer_info");
+        if (gl && info) return String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
+    } catch {
+        // WebGL disabled or blocked
+    }
+    return "Unknown";
+}
+
+/** Checks for an ad blocker with a hidden bait element, then a request to Google's ad server. */
+export async function detectAdBlocker(timeoutMs = 3000): Promise<string> {
+    let timedOut = false;
+    try {
+        const bait = document.createElement("div");
+        bait.className = "ad ads advert banner adsbox ad-banner ad-placement";
+        bait.style.cssText = "position:absolute;left:-9999px;height:1px;width:1px;opacity:0;";
+        document.body.appendChild(bait);
+        await new Promise((r) => setTimeout(r, 120));
+        const hidden = bait.offsetHeight === 0 || window.getComputedStyle(bait).display === "none";
+        bait.remove();
+        if (hidden) return "Detected";
+    } catch {
+        return "Not Detected";
+    }
+
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => {
+        timedOut = true;
+        ctrl.abort();
+    }, timeoutMs);
+    try {
+        await fetch("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js", {
+            method: "HEAD",
+            mode: "no-cors",
+            cache: "no-store",
+            signal: ctrl.signal,
+        });
+        return "Not Detected";
+    } catch {
+        // A slow network is not evidence of an ad blocker
+        return timedOut ? "Not Detected" : "Detected";
+    } finally {
+        clearTimeout(timer);
+    }
 }
 
 /**

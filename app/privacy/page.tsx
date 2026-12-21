@@ -21,9 +21,9 @@ export default function PrivacyPage() {
                     </nav>
                     <div className="space-y-2">
                         <h1 className="text-fluid-hero font-extrabold text-white tracking-tight">Privacy Policy</h1>
-                        <p className="text-xs font-mono text-accent">Last updated: May 2026</p>
+                        <p className="text-xs font-mono text-accent">Last updated: December 2026</p>
                         <p className="text-sm sm:text-base text-white/80 leading-relaxed max-w-xl">
-                            MySupportInfo runs diagnostics locally inside your browser. We maintain zero server databases of IP addresses, device specs, or personal sessions.
+                            MySupportInfo reads your device details inside your browser. We keep no database of IP addresses, device specs, or sessions. A few checks contact outside services, all listed below.
                         </p>
                     </div>
                 </div>
@@ -32,9 +32,9 @@ export default function PrivacyPage() {
             <div className="max-w-site mx-auto px-5 sm:px-6 py-12 space-y-10">
                 <div className="bg-surface border border-line rounded-2xl divide-y sm:divide-y-0 sm:divide-x divide-line grid grid-cols-1 sm:grid-cols-3">
                     {[
-                        { label: "Zero Tracking", desc: "No ad trackers, persistent fingerprints, or behavioral profiles." },
+                        { label: "No Ad Tracking", desc: "No ad trackers, persistent fingerprints, or behavioral profiles." },
                         { label: "GDPR & CCPA Aligned", desc: "Your hardware stays local; you control optional analytics." },
-                        { label: "Client-Side Only", desc: "Data stays in memory and clears when you close the tab." },
+                        { label: "No Stored Reports", desc: "We never save your report. The IP cache clears when you close the tab." },
                     ].map((item) => (
                         <div key={item.label} className="p-5 space-y-1">
                             <p className="font-bold text-sm text-ink">{item.label}</p>
@@ -56,13 +56,22 @@ export default function PrivacyPage() {
                             <li>Network properties (public IPv4/IPv6, ISP/carrier ASN, round-trip ping, and WebRTC ICE check)</li>
                         </ul>
                         <p>
-                            Public IP lookups request data directly from <code className="px-1.5 py-0.5 rounded bg-well border border-line font-mono text-xs text-ink">ipapi.co</code> / <code className="px-1.5 py-0.5 rounded bg-well border border-line font-mono text-xs text-ink">ipwho.is</code>, IPv6 checks query <code className="px-1.5 py-0.5 rounded bg-well border border-line font-mono text-xs text-ink">api64.ipify.org</code>, and WebRTC leak checks query <code className="px-1.5 py-0.5 rounded bg-well border border-line font-mono text-xs text-ink">stun.l.google.com</code> directly from your browser session.
+                            These checks send requests from your browser to outside services, which can see your IP address:
+                        </p>
+                        <ul className="list-disc pl-5 space-y-1.5">
+                            <li>Public IP, ISP and location: <code className="px-1.5 py-0.5 rounded bg-well border border-line font-mono text-xs text-ink">ipapi.co</code>, with <code className="px-1.5 py-0.5 rounded bg-well border border-line font-mono text-xs text-ink">ipwho.is</code> and <code className="px-1.5 py-0.5 rounded bg-well border border-line font-mono text-xs text-ink">api.ipify.org</code> as fallbacks</li>
+                            <li>IPv6: <code className="px-1.5 py-0.5 rounded bg-well border border-line font-mono text-xs text-ink">api64.ipify.org</code></li>
+                            <li>WebRTC leak check: <code className="px-1.5 py-0.5 rounded bg-well border border-line font-mono text-xs text-ink">stun.l.google.com</code></li>
+                            <li>Ad blocker check: one request to <code className="px-1.5 py-0.5 rounded bg-well border border-line font-mono text-xs text-ink">pagead2.googlesyndication.com</code>. No ads or ad scripts are loaded.</li>
+                        </ul>
+                        <p>
+                            The bufferbloat test exchanges random data with our own server. Results are calculated in your browser and are not saved.
                         </p>
                     </Section>
 
                     <Section title="2. No Persistent Server Logging or Ad Cookies">
                         <p>
-                            We do not store visitor IP addresses, hardware dumps, or diagnostic history in backend databases. Aggregate anonymized page views may run via Vercel Analytics if consented, without recording personal identities.
+                            We do not store visitor IP addresses, hardware dumps, or diagnostic history in backend databases. Vercel Analytics counts anonymous page views only after you accept it, and stops when you withdraw consent. Report data is removed from page addresses before they are counted.
                         </p>
                         <div className="pt-2 flex items-center justify-between flex-wrap gap-3">
                             <span className="text-xs text-muted">Manage your active browser privacy preferences:</span>
@@ -78,18 +87,24 @@ export default function PrivacyPage() {
                         </p>
                     </Section>
 
-                    <Section title="4. Contact">
+                    <Section title="4. Shared Report Links">
+                        <p>
+                            A share link holds your report after the <code className="px-1.5 py-0.5 rounded bg-well border border-line font-mono text-xs text-ink">#</code> sign, a part browsers do not send to our server. Anyone who has the link can read the report, so hide your IP and location before posting one publicly. Links made before December 2026 used an older format that did send the report to our server when opened.
+                        </p>
+                    </Section>
+
+                    <Section title="5. Contact">
                         <p>
                             Questions about privacy or detection accuracy:
                         </p>
                         <ul className="list-disc pl-5 space-y-1">
                             <li>
                                 Technical Detection Feedback:{" "}
-                                <a href="mailto:report@mysupportinfo.com" className="text-secondary font-semibold hover:underline">report@mysupportinfo.com</a>
+                                <a href="mailto:report@mysupportinfo.com" className="text-secondary-ink font-semibold hover:underline">report@mysupportinfo.com</a>
                             </li>
                             <li>
                                 Privacy &amp; General Inquiries:{" "}
-                                <a href="mailto:contact@mysupportinfo.com" className="text-secondary font-semibold hover:underline">contact@mysupportinfo.com</a>
+                                <a href="mailto:contact@mysupportinfo.com" className="text-secondary-ink font-semibold hover:underline">contact@mysupportinfo.com</a>
                             </li>
                         </ul>
                     </Section>

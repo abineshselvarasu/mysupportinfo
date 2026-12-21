@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ShieldCheck, ShieldAlert, Copy, Check, ChevronRight, ArrowRight } from "lucide-react";
 import DiagnosticFaqSection, { type DiagnosticFaqItem } from "@/components/ui/DiagnosticFaqSection";
 import ResponsiveReferenceTable, { type ReferenceTableRow } from "@/components/ui/ResponsiveReferenceTable";
-import { fetchNetworkDiagnostics, scanWebRtcLeak, type NetworkDiagnostics } from "@/lib/network-detect";
+import { assessWebRtcLeak, collectWebRtcAddresses, fetchNetworkDiagnostics, type NetworkDiagnostics } from "@/lib/network-detect";
 import { copyToClipboard } from "@/lib/clipboard";
 
 const IP_RANGE_ROWS: ReferenceTableRow[] = [
@@ -59,12 +59,12 @@ export default function WhatIsMyIpClient({ faqs }: { faqs: DiagnosticFaqItem[] }
 
     useEffect(() => {
         let active = true;
-        fetchNetworkDiagnostics(true).then((res) => {
+        const webrtcAddresses = collectWebRtcAddresses(3000);
+        fetchNetworkDiagnostics(true).then(async (res) => {
             if (!active) return;
             setIpData(res);
             setLoading(false);
-        });
-        scanWebRtcLeak(3000).then((leak) => {
+            const leak = assessWebRtcLeak(await webrtcAddresses, res);
             if (active) setWebrtcLeak(leak);
         });
         return () => {
@@ -80,6 +80,8 @@ export default function WhatIsMyIpClient({ faqs }: { faqs: DiagnosticFaqItem[] }
         }
     };
 
+    const webrtcSafe = webrtcLeak.startsWith("No Leak") || webrtcLeak.startsWith("Local Candidate");
+    const webrtcExposed = webrtcLeak.startsWith("Public IP Exposed");
     const locationLabel = ipData
         ? [ipData.city, ipData.country].filter(Boolean).join(", ") || "Approximate region unavailable"
         : "Checking ISP and region…";
@@ -94,7 +96,7 @@ export default function WhatIsMyIpClient({ faqs }: { faqs: DiagnosticFaqItem[] }
                 </nav>
 
                 <div className="space-y-3">
-                    <p className="text-xs font-bold uppercase tracking-wider text-secondary">
+                    <p className="text-xs font-bold uppercase tracking-wider text-secondary-ink">
                         Public IPv4, IPv6 &amp; WebRTC Leak Check
                     </p>
                     <h1 className="text-fluid-hero font-extrabold text-ink tracking-tight leading-tight">
@@ -159,9 +161,17 @@ export default function WhatIsMyIpClient({ faqs }: { faqs: DiagnosticFaqItem[] }
 
                         <div className="p-5 space-y-1">
                             <span className="text-xs font-semibold text-muted block">WebRTC VPN Privacy</span>
-                            <div className="font-semibold text-xs text-secondary inline-flex items-center gap-1.5">
-                                <ShieldCheck size={14} aria-hidden="true" />
-                                <span>{webrtcLeak}</span>
+                            <div
+                                className={`font-semibold text-xs inline-flex items-center gap-1.5 ${
+                                    webrtcSafe ? "text-secondary-ink" : "text-ink"
+                                }`}
+                            >
+                                {webrtcExposed ? (
+                                    <ShieldAlert size={14} className="text-amber-500 flex-shrink-0" aria-hidden="true" />
+                                ) : (
+                                    <ShieldCheck size={14} className="flex-shrink-0" aria-hidden="true" />
+                                )}
+                                <span className="break-all">{webrtcLeak}</span>
                             </div>
                             <span className="text-2xs text-muted block">STUN candidate check</span>
                         </div>
@@ -172,7 +182,7 @@ export default function WhatIsMyIpClient({ faqs }: { faqs: DiagnosticFaqItem[] }
                                 {ipData?.vpnDetected ? (
                                     <ShieldAlert size={14} className="text-amber-500" aria-hidden="true" />
                                 ) : (
-                                    <ShieldCheck size={14} className="text-secondary" aria-hidden="true" />
+                                    <ShieldCheck size={14} className="text-secondary-ink" aria-hidden="true" />
                                 )}
                                 <span>{loading ? "Checking…" : ipData?.vpnDetected ? "VPN / Datacenter Range" : "Residential / Direct ISP"}</span>
                             </div>
@@ -234,10 +244,10 @@ export default function WhatIsMyIpClient({ faqs }: { faqs: DiagnosticFaqItem[] }
                         ].map((item) => (
                             <Link key={item.href} href={item.href} className="group p-4 rounded-xl bg-surface border border-line hover:border-line-strong transition-colors flex items-center justify-between gap-2">
                                 <div>
-                                    <div className="font-bold text-sm text-ink group-hover:text-primary transition-colors">{item.title}</div>
+                                    <div className="font-bold text-sm text-ink group-hover:text-primary-ink transition-colors">{item.title}</div>
                                     <p className="text-xs text-muted mt-0.5">{item.desc}</p>
                                 </div>
-                                <ArrowRight size={15} className="text-muted group-hover:text-primary transition-colors flex-shrink-0" aria-hidden="true" />
+                                <ArrowRight size={15} className="text-muted group-hover:text-primary-ink transition-colors flex-shrink-0" aria-hidden="true" />
                             </Link>
                         ))}
                     </div>

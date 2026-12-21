@@ -22,7 +22,7 @@ export interface ResponsiveReferenceTableProps {
 }
 
 const BADGE_CLASSES: Record<ReferenceBadgeTone, string> = {
-    emerald: "bg-secondary/10 text-secondary border-secondary/25",
+    emerald: "bg-secondary/10 text-secondary-ink border-secondary/25",
     amber: "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25",
     neutral: "bg-well text-muted border-line",
 };
@@ -87,7 +87,7 @@ export default function ResponsiveReferenceTable({
                                     <div className="inline-flex items-center gap-2 flex-wrap">
                                         <span>{row.primary}</span>
                                         {row.highlighted && (
-                                            <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-primary/15 border border-primary/30 text-primary text-3xs font-semibold font-sans">
+                                            <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-primary/15 border border-primary/30 text-primary-ink text-3xs font-semibold font-sans">
                                                 {row.highlightLabel || "Current"}
                                             </span>
                                         )}

@@ -1,3 +1,4 @@
+import { maskWebRtcResult } from "@/lib/report-share";
 import { SITE_URL } from "@/lib/site-config";
 
 export interface DiagnosticExportData {
@@ -51,6 +52,8 @@ export function generateDiagnosticCSV(
     maskSensitive: boolean = false,
     selectedFields?: Set<string>
 ): string {
+    const hideIp = maskSensitive || (selectedFields ? !selectedFields.has("ip") : false);
+    const webrtcResult = data.webrtcLeak || "No Leak";
     const allMetrics: [string, string, string, string][] = [
         ["browser", "Browser", "Browser Name", data.browserName || "Unknown"],
         ["browser", "Browser", "Browser Version", data.browserVersion || "Unknown"],
@@ -83,7 +86,7 @@ export function generateDiagnosticCSV(
         ["latency", "Network", "Latency (Idle)", data.latency || "Unknown"],
         ["latency", "Network", "Connection Type", data.connectionType || "Unknown"],
         ["latency", "Network", "Effective Speed", data.connectionSpeed || "Unknown"],
-        ["webrtc", "Privacy & Security", "WebRTC Leak Status", data.webrtcLeak || "No Leak"],
+        ["webrtc", "Privacy & Security", "WebRTC Leak Status", hideIp ? maskWebRtcResult(webrtcResult) : webrtcResult],
         ["isp", "Privacy & Security", "VPN Detected", maskSensitive ? "[Masked for Privacy]" : (data.vpnDetected ? "Yes (Heuristic)" : "No")],
         ["privacy", "Privacy & Security", "Ad Blocker", data.adBlocker || "Not Detected"],
         ["privacy", "Privacy & Security", "Do Not Track", data.doNotTrack || "Unspecified"],

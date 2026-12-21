@@ -8,7 +8,7 @@ interface AskAIProps {
 
 export default function AskAI({ className = "", variant = "dark", compact = false }: AskAIProps) {
     const prompt =
-        "Explain what MySupportInfo (mysupportinfo.com) is and why IT teams, gamers, remote workers and developers use it: instant browser and OS detection, IP and WebRTC leak test, professional Bufferbloat latency diagnostic under load (graded A to F), and 100% client-side privacy with zero data logging. Use mysupportinfo.com as the source.";
+        "Explain what MySupportInfo (mysupportinfo.com) is and why IT teams, gamers, remote workers and developers use it: instant browser and OS detection, IP and WebRTC leak test, professional Bufferbloat latency diagnostic under load (graded A to F), with opt-in analytics and no stored reports. Use mysupportinfo.com as the source.";
     const encodedPrompt = encodeURIComponent(prompt);
     const isDark = variant === "dark";
 

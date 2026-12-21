@@ -13,13 +13,24 @@ import DiagnosticFaqSection, { type DiagnosticFaqItem } from "@/components/ui/Di
 import ScreenshotModal, { FieldId, DEFAULT_SELECTED_FIELDS, IP_PRIVACY_FIELD_IDS } from "@/components/ui/ScreenshotModal";
 import ShareModal from "@/components/ui/ShareModal";
 import ReportErrorModal from "@/components/ui/ReportErrorModal";
-import { decodeReport, isMaskedValue, isSharedReportMasked, SharedReportData } from "@/lib/report-share";
+import {
+    buildShareUrl,
+    decodeReport,
+    getEncodedReport,
+    isMaskedValue,
+    isSharedReportMasked,
+    maskWebRtcResult,
+    MASKED_PLACEHOLDER,
+    SharedReportData,
+} from "@/lib/report-share";
 import { downloadDiagnosticPDF, type DiagnosticPdfGroup } from "@/lib/export-pdf";
 import { copyToClipboard } from "@/lib/clipboard";
 import {
+    detectAdBlocker,
     detectBrowserInfo,
     detectCpuArchitecture,
     detectGlobalPrivacyControl,
+    detectGpuRenderer,
     detectGraphicsCapabilities,
     detectHdrSupport,
     detectJsHeapMemory,
@@ -29,11 +40,44 @@ import {
     formatDeviceMemory,
     getScreenOrientation,
 } from "@/lib/device-detect";
-import { fetchNetworkDiagnostics, scanWebRtcLeak } from "@/lib/network-detect";
+import { assessWebRtcLeak, collectWebRtcAddresses, fetchNetworkDiagnostics } from "@/lib/network-detect";
 import { SITE_URL } from "@/lib/site-config";
 
 type TabType = "overview" | "network" | "browser" | "hardware" | "privacy";
 type AudienceMode = "simple" | "technical";
+
+const PENDING = "Scanning…";
+const MEASURING = "Measuring…";
+
+function readSharedReport(): SharedReportData | null {
+    const encoded = getEncodedReport(window.location);
+    return encoded ? decodeReport(encoded) : null;
+}
+
+/** Times one small request when the browser gives no latency estimate of its own. */
+async function measureLatency(timeoutMs = 3000): Promise<string> {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+        const start = performance.now();
+        await fetch(`/favicon.svg?t=${Date.now()}`, { method: "HEAD", cache: "no-store", signal: ctrl.signal });
+        return `${Math.max(1, Math.round(performance.now() - start))} ms`;
+    } catch {
+        return "N/A";
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+/** Shows the sender's clock at the moment a shared report was created. */
+function formatSharedClock(report: SharedReportData): string {
+    const date = new Date(report.timestamp);
+    try {
+        return date.toLocaleString("en-US", { hour12: true, timeZone: report.timezone });
+    } catch {
+        return `${date.toLocaleString("en-US", { hour12: true, timeZone: "UTC" })} UTC`;
+    }
+}
 
 interface SystemStats {
     browserName: string;
@@ -118,7 +162,7 @@ const HOME_FAQS: DiagnosticFaqItem[] = [
     },
     {
         q: "Is my personal data stored or logged when using this tool?",
-        a: "Never. All detection occurs client-side in your local browser sandbox. We do not store IP addresses in databases, use no tracking cookies, and never build user profiles. All data disappears the moment you close your browser tab.",
+        a: "No. Your device details are read inside your browser, and we never save reports or IP addresses in a database. Looking up your public IP does contact outside services, which are listed in our Privacy Policy. Page-view analytics run only if you accept them.",
     },
     {
         q: "How can I test my network for gaming and video call lag?",
@@ -159,6 +203,7 @@ export default function Home() {
     const [ipLoading, setIpLoading] = useState(true);
     const [webrtcLeak, setWebrtcLeak] = useState<string>("Scanning…");
     const [webrtcLoading, setWebrtcLoading] = useState(true);
+    const [probesPending, setProbesPending] = useState(true);
 
     const [activeTab, setActiveTab] = useState<TabType>("overview");
     const [audienceMode, setAudienceMode] = useState<AudienceMode>("simple");
@@ -191,11 +236,20 @@ export default function Home() {
     // Shared report URL param decoding
     useEffect(() => {
         if (typeof window === "undefined") return;
-        const params = new URLSearchParams(window.location.search);
-        const reportParam = params.get("report");
-        if (reportParam) {
-            const decoded = decodeReport(reportParam);
+        // Opening another share link in the same tab only changes the hash, so reload to show it
+        const onHashChange = () => {
+            if (window.location.hash.includes("report=")) window.location.reload();
+        };
+        window.addEventListener("hashchange", onHashChange);
+
+        const encoded = getEncodedReport(window.location);
+        if (encoded) {
+            const decoded = decodeReport(encoded);
             if (decoded) {
+                // Move older "?report=" links to the private "#report=" form
+                if (window.location.search.includes("report=")) {
+                    window.history.replaceState(window.history.state, "", buildShareUrl(window.location.origin, encoded));
+                }
                 setSharedReport(decoded);
                 setStats({
                     browserName: decoded.browserName,
@@ -239,8 +293,10 @@ export default function Home() {
                 setIpLoading(false);
                 setWebrtcLoading(false);
                 setWebrtcLeak(decoded.webrtcLeak || "Protected (Report)");
+                setProbesPending(false);
             }
         }
+        return () => window.removeEventListener("hashchange", onHashChange);
     }, []);
 
     const switchToMyDevice = () => {
@@ -251,82 +307,24 @@ export default function Home() {
         }
     };
 
-    // Main stats detection
+    // Device detection. Local details show at once; network checks fill in as they finish.
     useEffect(() => {
         let active = true;
-        const fetchStats = async () => {
-            if (typeof window !== "undefined" && window.location.search.includes("report=")) {
-                const p = new URLSearchParams(window.location.search);
-                if (p.get("report") && decodeReport(p.get("report")!)) return;
-            }
+        const update = (patch: Partial<SystemStats>) => {
+            if (active) setStats((prev) => (prev ? { ...prev, ...patch } : prev));
+        };
+
+        const detectDevice = async () => {
+            if (readSharedReport()) return;
+
             const ua = navigator.userAgent;
+            const webrtcAddresses = collectWebRtcAddresses(3000);
+            const networkLookup = fetchNetworkDiagnostics(true);
             const [{ browserName, browserVersion }, osName, cpuArch] = await Promise.all([
                 detectBrowserInfo(ua),
                 detectOSName(ua),
                 detectCpuArchitecture(),
             ]);
-
-            // @ts-expect-error - Experimental Network Info API
-            const conn = navigator.connection;
-            const connType = conn?.effectiveType?.toUpperCase() || "N/A";
-            const connSpeed = conn?.downlink ? `${conn.downlink} Mbps` : "N/A";
-            const persistence = navigator.cookieEnabled ? "ENABLED" : "DISABLED";
-            const ram = formatDeviceMemory();
-            const cpu = navigator.hardwareConcurrency || "Unknown";
-            const hdrSupport = detectHdrSupport();
-            const pointerType = detectPointerType();
-            const graphicsApis = detectGraphicsCapabilities();
-            const jsHeapMemory = detectJsHeapMemory();
-            let latency = conn?.rtt ? `${conn.rtt} ms` : "N/A";
-
-            if (latency === "N/A" && typeof window !== "undefined") {
-                try {
-                    const pStart = performance.now();
-                    await fetch("/favicon.svg?t=" + Date.now(), { method: "HEAD", cache: "no-store" });
-                    const rtt = Math.round(performance.now() - pStart);
-                    if (rtt > 0) latency = `${rtt} ms`;
-                } catch { /* ignore */ }
-            }
-
-            const dnt = navigator.doNotTrack === "1" ? "ENABLED" : "DISABLED";
-            const gpc = detectGlobalPrivacyControl();
-            const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-            const language = navigator.language || "Unknown";
-            const touchPoints = navigator.maxTouchPoints;
-            const touchSupport = touchPoints > 0 ? `Supported (${touchPoints} pt)` : "Not Supported";
-            const orientation = getScreenOrientation();
-            const screenRes = `${window.screen.width} × ${window.screen.height}`;
-            const windowSizeVal = `${window.innerWidth} × ${window.innerHeight}`;
-            const pixelRatioVal = formatDPR(window.devicePixelRatio);
-            const colorDepthVal = `${window.screen.colorDepth} bit`;
-
-            let adBlocker = "Not Detected";
-            try {
-                const testEl = document.createElement("div");
-                testEl.className = "ad ads advert banner adsbox ad-banner ad-placement";
-                testEl.style.cssText = "position:absolute;left:-9999px;height:1px;width:1px;opacity:0;";
-                document.body.appendChild(testEl);
-                await new Promise((r) => setTimeout(r, 120));
-                const isDomHidden =
-                    testEl.offsetHeight === 0 ||
-                    testEl.clientHeight === 0 ||
-                    window.getComputedStyle(testEl).display === "none";
-                document.body.removeChild(testEl);
-
-                if (isDomHidden) {
-                    adBlocker = "Detected";
-                } else {
-                    try {
-                        await fetch("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js", {
-                            method: "HEAD",
-                            mode: "no-cors",
-                            cache: "no-store",
-                        });
-                    } catch {
-                        adBlocker = "Detected";
-                    }
-                }
-            } catch { /* ignore */ }
 
             let batteryLevel = "N/A";
             let batteryCharging = "N/A";
@@ -338,81 +336,66 @@ export default function Home() {
                     batteryCharging = bat.charging ? "Charging" : "On Battery";
                 }
             } catch { /* ignore */ }
-
-            let webgl = "Unknown";
-            try {
-                const canvas = document.createElement("canvas");
-                const gl = canvas.getContext("webgl");
-                if (gl) {
-                    const dbg = gl.getExtension("WEBGL_debug_renderer_info");
-                    if (dbg) webgl = gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL);
-                }
-            } catch { /* ignore */ }
-
-            const { ip, ipv6, ispName, city, country, countryCode, vpnDetected } = await fetchNetworkDiagnostics(true);
             if (!active) return;
 
-            setIpLoading(false);
+            // @ts-expect-error - Experimental Network Info API
+            const conn = navigator.connection;
+            const touchPoints = navigator.maxTouchPoints;
             setStats({
                 browserName,
                 browserVersion,
                 osName,
-                language,
-                connectionType: connType,
-                connectionSpeed: connSpeed,
-                latency,
-                ip,
-                ipv6,
-                ispName,
-                city,
-                country,
-                countryCode,
-                vpnDetected,
-                resolution: screenRes,
-                windowSize: windowSizeVal,
-                pixelRatio: pixelRatioVal,
-                colorDepth: colorDepthVal,
-                orientation,
-                touchSupport,
-                cpuCores: cpu,
+                language: navigator.language || "Unknown",
+                connectionType: conn?.effectiveType?.toUpperCase() || "N/A",
+                connectionSpeed: conn?.downlink ? `${conn.downlink} Mbps` : "N/A",
+                latency: conn?.rtt ? `${conn.rtt} ms` : MEASURING,
+                ip: PENDING,
+                ipv6: PENDING,
+                ispName: PENDING,
+                city: "",
+                country: "",
+                countryCode: "",
+                vpnDetected: false,
+                resolution: `${window.screen.width} × ${window.screen.height}`,
+                windowSize: `${window.innerWidth} × ${window.innerHeight}`,
+                pixelRatio: formatDPR(window.devicePixelRatio),
+                colorDepth: `${window.screen.colorDepth} bit`,
+                orientation: getScreenOrientation(),
+                touchSupport: touchPoints > 0 ? `Supported (${touchPoints} pt)` : "Not Supported",
+                cpuCores: navigator.hardwareConcurrency || "Unknown",
                 cpuArch,
-                ram,
-                hdrSupport,
-                pointerType,
-                graphicsApis,
-                jsHeapMemory,
-                webglVendor: webgl,
+                ram: formatDeviceMemory(),
+                hdrSupport: detectHdrSupport(),
+                pointerType: detectPointerType(),
+                graphicsApis: detectGraphicsCapabilities(),
+                jsHeapMemory: detectJsHeapMemory(),
+                webglVendor: detectGpuRenderer(),
                 batteryLevel,
                 batteryCharging,
-                persistence,
-                doNotTrack: dnt,
-                globalPrivacyControl: gpc,
-                adBlocker,
+                persistence: navigator.cookieEnabled ? "ENABLED" : "DISABLED",
+                doNotTrack: navigator.doNotTrack === "1" ? "ENABLED" : "DISABLED",
+                globalPrivacyControl: detectGlobalPrivacyControl(),
+                adBlocker: "Checking…",
                 userAgent: ua,
-                timezone: tz,
+                timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
             });
             setLoading(false);
-        };
-        fetchStats();
-        return () => {
-            active = false;
-        };
-    }, []);
 
-    // WebRTC leak scan
-    useEffect(() => {
-        let active = true;
-        const detect = async () => {
-            if (typeof window !== "undefined" && window.location.search.includes("report=")) {
-                const p = new URLSearchParams(window.location.search);
-                if (p.get("report") && decodeReport(p.get("report")!)) return;
-            }
-            const leak = await scanWebRtcLeak(3000);
-            if (!active) return;
-            setWebrtcLeak(leak);
-            setWebrtcLoading(false);
+            await Promise.all([
+                networkLookup.then(async (network) => {
+                    update(network);
+                    if (active) setIpLoading(false);
+                    const result = assessWebRtcLeak(await webrtcAddresses, network);
+                    if (!active) return;
+                    setWebrtcLeak(result);
+                    setWebrtcLoading(false);
+                }),
+                detectAdBlocker().then((adBlocker) => update({ adBlocker })),
+                conn?.rtt ? undefined : measureLatency().then((latency) => update({ latency })),
+            ]);
+            if (active) setProbesPending(false);
         };
-        detect();
+        detectDevice();
         return () => {
             active = false;
         };
@@ -420,6 +403,8 @@ export default function Home() {
 
     // Live viewport, DPR, display & orientation tracking
     useEffect(() => {
+        // A shared report must keep showing the sender's screen, not the viewer's
+        if (sharedReport) return;
         const onViewportChange = () =>
             setStats((prev) =>
                 prev
@@ -439,15 +424,21 @@ export default function Home() {
             window.removeEventListener("resize", onViewportChange);
             screen.orientation?.removeEventListener?.("change", onViewportChange);
         };
-    }, []);
+    }, [sharedReport]);
 
     const checkCookies = () =>
         setStats((prev) => (prev ? { ...prev, persistence: navigator.cookieEnabled ? "ENABLED" : "DISABLED" } : prev));
 
+    // Reports wait until every check has finished so they never contain half-scanned values
+    const reportPending = loading || probesPending;
+    const clockText = sharedReport ? formatSharedClock(sharedReport) : currentTime;
+
     const buildSupportSummaryText = (maskIp: boolean) => {
         if (!stats) return "Scanning system details…";
         const locBase = [stats.city, stats.country].filter(Boolean).join(", ");
-        const locStr = locBase
+        const locStr = ipLoading
+            ? PENDING
+            : locBase
             ? `${locBase}${stats.countryCode ? ` (${stats.countryCode})` : ""}`
             : stats.countryCode || "Unavailable";
         const connStr =
@@ -458,11 +449,14 @@ export default function Home() {
             stats.batteryLevel && stats.batteryLevel !== "N/A"
                 ? ` · ${stats.batteryLevel} (${stats.batteryCharging})`
                 : "";
-        const line = (label: string, value: string) => `${label.padEnd(17, " ")}${value}`;
+        const format = (label: string, value: string) => `${label.padEnd(17, " ")}${value}`;
+        let metricCount = 0;
+        const line = (label: string, value: string) => {
+            metricCount += 1;
+            return format(label, value);
+        };
 
-        return [
-            "MySupportInfo — Device Diagnostic Report (23 Metrics)",
-            "",
+        const body = [
             "[Browser & System]",
             line("Web Browser:", `${stats.browserName} ${stats.browserVersion}`.trim()),
             line("Operating Sys:", stats.osName),
@@ -480,8 +474,8 @@ export default function Home() {
                 "WebRTC Leak:",
                 webrtcLoading
                     ? "Scanning…"
-                    : (maskIp && !webrtcSafe && webrtcLeak !== "Unsupported") || isWebRtcMasked
-                    ? "[Masked for Privacy]"
+                    : maskIp
+                    ? maskWebRtcResult(webrtcLeak)
                     : webrtcLeak
             ),
             line("Response Ping:", stats.latency),
@@ -497,7 +491,7 @@ export default function Home() {
             line("Tab JS Heap:", stats.jsHeapMemory || "Not exposed"),
             line("GPU Renderer:", stats.webglVendor),
             line("Touch / Battery:", `${stats.touchSupport}${batteryStr}`),
-            line("Timezone/Clock:", `${stats.timezone} · ${currentTime || "—"}`),
+            line("Timezone/Clock:", `${stats.timezone} · ${clockText || "—"}`),
             "",
             "[Privacy & Security]",
             line("Do Not Track:", stats.doNotTrack),
@@ -507,13 +501,16 @@ export default function Home() {
                 "VPN / Proxy:",
                 maskIp || isSharedMasked
                     ? "[Masked for Privacy]"
+                    : ipLoading
+                    ? PENDING
                     : stats.vpnDetected
                     ? "VPN / Datacenter Range"
                     : "Standard Home / Mobile ISP"
             ),
             "",
-            line("Source:", SITE_URL),
-        ].join("\n");
+            format("Source:", SITE_URL),
+        ];
+        return [`MySupportInfo — Device Diagnostic Report (${metricCount} Metrics)`, "", ...body].join("\n");
     };
 
     const copyAllInfo = async () => {
@@ -552,6 +549,13 @@ export default function Home() {
                         if (ipLoading) return "Scanning...";
                         if (isMaskedValue(stats?.ip)) return audienceMode === "simple" ? "Hidden by sender" : "[Masked for Privacy]";
                         return `${stats?.ip || "—"}${stats?.countryCode && fieldsToRender.has("location") ? ` (${stats.countryCode})` : ""}`;
+                    }
+                    if (
+                        row.id === "webrtc" &&
+                        !fieldsToRender.has("ip") &&
+                        maskWebRtcResult(webrtcLeak) === MASKED_PLACEHOLDER
+                    ) {
+                        return MASKED_PLACEHOLDER;
                     }
                     if (typeof row.value === "string") return row.value;
                     return row.plainValue || row.copyText || "—";
@@ -679,14 +683,21 @@ export default function Home() {
     };
 
     const isSharedMasked = isSharedReportMasked(sharedReport);
-    const isWebRtcMasked = isMaskedValue(webrtcLeak);
+    // The WebRTC result can contain the public IP, so hide it whenever the IP is left out of an export
+    const shownWebrtc = isCapturing && !visibleFields.has("ip") ? maskWebRtcResult(webrtcLeak) : webrtcLeak;
+    const isWebRtcMasked = isMaskedValue(shownWebrtc);
     const webrtcSafe = webrtcLeak.startsWith("No Leak") || webrtcLeak.startsWith("Local Candidate");
+    const webrtcExposed = webrtcLeak.startsWith("Public IP Exposed");
     const webrtcStatus: "good" | "warn" | "bad" | "neutral" =
-        webrtcLoading || isWebRtcMasked || webrtcLeak === "Unsupported"
+        webrtcLoading || isWebRtcMasked
             ? "neutral"
             : webrtcSafe
             ? "good"
-            : "bad";
+            : webrtcExposed
+            ? stats?.vpnDetected
+                ? "bad"
+                : "warn"
+            : "neutral";
 
     const latencyStatus = loading ? "neutral" : getLatencyStatus(stats?.latency || "");
 
@@ -785,16 +796,20 @@ export default function Home() {
             value: webrtcLoading
                 ? "Scanning…"
                 : isWebRtcMasked
-                ? maskedDisplayText(webrtcLeak)
+                ? maskedDisplayText(shownWebrtc)
                 : audienceMode === "simple"
                 ? webrtcSafe
                     ? "Safe — No IP leak found"
                     : webrtcLeak === "Unsupported"
                     ? "Browser blocked scan"
-                    : "Public IP visible via WebRTC"
-                : webrtcLeak,
-            simpleHelp: "Checks if video-call features accidentally reveal your real home IP behind a VPN.",
-            technicalHelp: "Runs local RTCPeerConnection ICE candidate discovery against stun.l.google.com:19302.",
+                    : webrtcExposed
+                    ? "A second public IP is visible"
+                    : "Could not compare addresses"
+                : shownWebrtc,
+            simpleHelp:
+                "Checks if video-call features reveal a different IP from the one websites see. That matters if you use a VPN. Without one, some mobile and shared networks use several public addresses, which is normal.",
+            technicalHelp:
+                "Collects RTCPeerConnection ICE candidates via stun.l.google.com:19302 and compares them with your HTTP-visible IPv4 address and IPv6 /64 network.",
             status: webrtcStatus,
             statusLabel: webrtcLoading
                 ? "Checking"
@@ -802,9 +817,11 @@ export default function Home() {
                 ? "Masked"
                 : webrtcSafe
                 ? "Protected"
-                : webrtcLeak === "Unsupported"
-                ? "N/A"
-                : "Exposed",
+                : webrtcExposed
+                ? stats?.vpnDetected
+                    ? "Exposed"
+                    : "Check"
+                : "N/A",
         },
         {
             id: "latency",
@@ -817,8 +834,10 @@ export default function Home() {
             value: loading
                 ? "Measuring…"
                 : audienceMode === "simple"
-                ? stats?.latency === "N/A"
-                    ? "Unavailable"
+                ? latencyStatus === "neutral"
+                    ? stats?.latency === MEASURING
+                        ? MEASURING
+                        : "Unavailable"
                     : `${stats?.latency} (${latencyStatus === "good" ? "Fast" : latencyStatus === "warn" ? "Moderate" : "Slow"})`
                 : stats?.latency,
             simpleHelp: "How quickly data travels to a server and back. Under 50 ms feels snappy; test under load with Bufferbloat.",
@@ -909,7 +928,7 @@ export default function Home() {
             technicalHelp: "Evaluates navigator.cookieEnabled state locally in browser memory.",
             status: loading ? "neutral" : stats?.persistence === "ENABLED" ? "good" : "bad",
             statusLabel: stats?.persistence === "ENABLED" ? "Enabled" : "Blocked",
-            action: !isCapturing ? (
+            action: !isCapturing && !sharedReport ? (
                 <button
                     type="button"
                     onClick={checkCookies}
@@ -1092,7 +1111,7 @@ export default function Home() {
             icon: Clock,
             simpleLabel: "Timezone & Device Clock",
             technicalLabel: "Intl Timezone & Local Clock",
-            value: loading ? "…" : `${stats?.timezone} · ${currentTime || "…"}`,
+            value: loading ? "…" : `${stats?.timezone} · ${clockText || "…"}`,
             simpleHelp: "Wrong system time can cause security warnings and broken 2FA login codes.",
             technicalHelp: "Intl.DateTimeFormat().resolvedOptions().timeZone synced with local system clock.",
         },
@@ -1169,8 +1188,23 @@ export default function Home() {
         { id: "privacy", label: "Privacy", icon: ShieldCheck },
     ];
 
+    const handleTabKeyDown = (e: React.KeyboardEvent) => {
+        const current = tabs.findIndex((t) => t.id === activeTab);
+        const target: Record<string, number> = {
+            ArrowRight: (current + 1) % tabs.length,
+            ArrowLeft: (current - 1 + tabs.length) % tabs.length,
+            Home: 0,
+            End: tabs.length - 1,
+        };
+        if (!(e.key in target)) return;
+        e.preventDefault();
+        const next = tabs[target[e.key]].id;
+        setActiveTab(next);
+        document.getElementById(`tab-${next}`)?.focus();
+    };
+
     const statusBadgeClass = (s?: MetricRowDef["status"]) => {
-        if (s === "good") return "bg-secondary/10 text-secondary border-secondary/30";
+        if (s === "good") return "bg-secondary/10 text-secondary-ink border-secondary/30";
         if (s === "warn") return "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30";
         if (s === "bad") return "bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/30";
         return "bg-well text-muted border-line";
@@ -1178,20 +1212,22 @@ export default function Home() {
 
     const humanVerdict = loading
         ? "Scanning your browser, operating system, screen size, and network connection locally…"
-        : `You are using ${stats?.browserName} ${stats?.browserVersion} on ${stats?.osName} (${stats?.resolution}), routed through ${
+        : `${sharedReport ? "This device uses" : "You are using"} ${stats?.browserName} ${stats?.browserVersion} on ${stats?.osName} (${stats?.resolution}), routed through ${
               ipLoading
                   ? "your network"
                   : isSharedMasked || isMaskedValue(stats?.ispName)
                   ? "a privacy-masked network"
                   : stats?.ispName || "your ISP"
-          } with ${stats?.latency !== "N/A" ? `${stats?.latency} response time` : "active connectivity"} and ${
+          } with ${latencyStatus !== "neutral" ? `${stats?.latency} response time` : "active connectivity"} and ${
               webrtcLoading
                   ? "an active WebRTC check"
                   : isWebRtcMasked
                   ? "WebRTC details hidden for privacy"
                   : webrtcSafe
                   ? "no WebRTC IP leak"
-                  : "a visible WebRTC candidate"
+                  : webrtcExposed
+                  ? "a second public IP visible through WebRTC"
+                  : "no completed WebRTC check"
           }.`;
 
     return (
@@ -1285,7 +1321,7 @@ export default function Home() {
                         {/* Left Column: Plain-English Hero + Actions */}
                         <div className="lg:col-span-7 space-y-6">
                             <div className="space-y-3">
-                                <div className="inline-flex items-center gap-2 text-xs font-semibold text-secondary">
+                                <div className="inline-flex items-center gap-2 text-xs font-semibold text-secondary-ink">
                                     <span className="size-2 rounded-full bg-secondary" aria-hidden="true" />
                                     <span>Runs locally in your browser &middot; Zero stored logs</span>
                                 </div>
@@ -1316,7 +1352,7 @@ export default function Home() {
                                     <button
                                         type="button"
                                         onClick={() => setIsScreenshotModalOpen(true)}
-                                        disabled={loading || downloading}
+                                        disabled={reportPending || downloading}
                                         aria-label="Customize and export diagnostic report as PNG image, PDF, or CSV"
                                         className="inline-flex items-center gap-2 px-5 py-2.5 bg-primary text-foreground font-bold text-sm rounded-xl hover:bg-primary-dark transition-colors disabled:opacity-50 cursor-pointer"
                                     >
@@ -1332,8 +1368,9 @@ export default function Home() {
                                     <button
                                         type="button"
                                         onClick={copyAllInfo}
+                                        disabled={reportPending}
                                         aria-label="Copy All Info to clipboard"
-                                        className="inline-flex items-center gap-2 px-4 py-2.5 bg-brand text-white font-semibold text-sm rounded-xl hover:opacity-95 transition-opacity cursor-pointer"
+                                        className="disabled:opacity-50 inline-flex items-center gap-2 px-4 py-2.5 bg-brand text-white font-semibold text-sm rounded-xl hover:opacity-95 transition-opacity cursor-pointer"
                                     >
                                         {copied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
                                         <span>{copied ? "Copied Info" : "Copy All Info"}</span>
@@ -1341,8 +1378,9 @@ export default function Home() {
                                     <button
                                         type="button"
                                         onClick={() => setIsShareModalOpen(true)}
+                                        disabled={reportPending}
                                         aria-label="Share Link with IT support"
-                                        className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-surface text-ink border border-line-strong hover:bg-hover transition-colors rounded-xl text-xs sm:text-sm font-semibold cursor-pointer"
+                                        className="disabled:opacity-50 inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-surface text-ink border border-line-strong hover:bg-hover transition-colors rounded-xl text-xs sm:text-sm font-semibold cursor-pointer"
                                     >
                                         <Share2 size={14} aria-hidden="true" />
                                         <span>Share Link</span>
@@ -1357,7 +1395,7 @@ export default function Home() {
                                         <button
                                             type="button"
                                             onClick={() => setIsReportErrorOpen(true)}
-                                            className="font-semibold text-ink underline underline-offset-4 hover:text-primary transition-colors cursor-pointer"
+                                            className="font-semibold text-ink underline underline-offset-4 hover:text-primary-ink transition-colors cursor-pointer"
                                         >
                                             Report a detection issue
                                         </button>
@@ -1526,7 +1564,7 @@ export default function Home() {
                                                 <div key={colIdx} className="divide-y divide-line">
                                                     {colGroups.map((group) => (
                                                         <div key={group.title} className="p-5 sm:p-6 space-y-3">
-                                                            <div className="text-xs font-bold uppercase text-secondary border-b border-line pb-1.5">
+                                                            <div className="text-xs font-bold uppercase text-secondary-ink border-b border-line pb-1.5">
                                                                 {group.title}
                                                             </div>
                                                             <div className="space-y-2.5">
@@ -1538,7 +1576,7 @@ export default function Home() {
                                                                         <span
                                                                             className={`font-semibold text-ink leading-snug ${
                                                                                 row.isCode
-                                                                                    ? "font-mono text-[11px] bg-well/60 border border-line px-2.5 py-1.5 rounded max-w-[340px] text-left break-words"
+                                                                                    ? "font-mono text-[11px] bg-well/60 border border-line px-2.5 pt-0 pb-3 rounded max-w-[340px] text-left break-words"
                                                                                     : "text-right break-words"
                                                                             }`}
                                                                         >
@@ -1570,6 +1608,7 @@ export default function Home() {
                                     <div
                                         role="tablist"
                                         aria-label="Diagnostic detail categories"
+                                        onKeyDown={handleTabKeyDown}
                                         className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0 md:flex-wrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                                     >
                                         {tabs.map((tab) => {
@@ -1583,6 +1622,7 @@ export default function Home() {
                                                     type="button"
                                                     aria-selected={active}
                                                     aria-controls="diagnostic-ledger-panel"
+                                                    tabIndex={active ? 0 : -1}
                                                     onClick={() => setActiveTab(tab.id)}
                                                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                                                         active
@@ -1651,7 +1691,7 @@ export default function Home() {
                                                     <div className="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-12 gap-x-3 gap-y-1.5 md:gap-4 items-start md:items-center">
                                                         {/* Label + Optional Explanation Trigger */}
                                                         <div className="col-start-1 row-start-1 md:col-start-auto md:row-start-auto md:col-span-4 flex items-start md:items-center gap-2 min-w-0">
-                                                            <Icon size={15} className="text-secondary flex-shrink-0 mt-0.5 md:mt-0" aria-hidden="true" />
+                                                            <Icon size={15} className="text-secondary-ink flex-shrink-0 mt-0.5 md:mt-0" aria-hidden="true" />
                                                             <span className="text-xs sm:text-sm font-semibold text-ink leading-snug break-words">
                                                                 {label}
                                                             </span>
@@ -1662,7 +1702,7 @@ export default function Home() {
                                                                     aria-expanded={isExpanded}
                                                                     aria-label={`Explain ${label}`}
                                                                     className={`text-muted hover:text-ink transition-colors p-0.5 rounded cursor-pointer flex-shrink-0 ${
-                                                                        isExpanded ? "text-primary" : ""
+                                                                        isExpanded ? "text-primary-ink" : ""
                                                                     }`}
                                                                 >
                                                                     <HelpCircle size={14} aria-hidden="true" />
@@ -1709,7 +1749,7 @@ export default function Home() {
                                                                     >
                                                                         {copiedFieldId === row.id ? (
                                                                             <>
-                                                                                <Check size={12} className="text-secondary" aria-hidden="true" />
+                                                                                <Check size={12} className="text-secondary-ink" aria-hidden="true" />
                                                                                 <span>Copied</span>
                                                                             </>
                                                                         ) : (
@@ -1733,7 +1773,7 @@ export default function Home() {
                                                                     {" "}
                                                                     <Link
                                                                         href={row.helpHref}
-                                                                        className="font-semibold text-secondary hover:underline underline-offset-2"
+                                                                        className="font-semibold text-secondary-ink hover:underline underline-offset-2"
                                                                     >
                                                                         {row.helpLinkLabel || "Learn more"} &rarr;
                                                                     </Link>
@@ -1755,14 +1795,14 @@ export default function Home() {
                                     <div className="flex items-center gap-4 flex-wrap">
                                         <Link
                                             href="/glossary"
-                                            className="font-semibold text-secondary hover:underline underline-offset-4 w-fit"
+                                            className="font-semibold text-secondary-ink hover:underline underline-offset-4 w-fit"
                                         >
                                             How data is detected
                                         </Link>
                                         <button
                                             type="button"
                                             onClick={() => setAudienceMode(audienceMode === "simple" ? "technical" : "simple")}
-                                            className="font-semibold text-secondary hover:underline underline-offset-4 w-fit cursor-pointer"
+                                            className="font-semibold text-secondary-ink hover:underline underline-offset-4 w-fit cursor-pointer"
                                         >
                                             Switch to {audienceMode === "simple" ? "Engineer Mode" : "Plain English"}
                                         </button>
@@ -1835,7 +1875,7 @@ export default function Home() {
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
                         <div className="lg:col-span-5 space-y-5">
                             <div className="space-y-2">
-                                <p className="text-xs font-bold uppercase tracking-wider text-secondary">
+                                <p className="text-xs font-bold uppercase tracking-wider text-secondary-ink">
                                     Ready For Any Helpdesk
                                 </p>
                                 <h2 id="ticket-builder-heading" className="text-fluid-h2 font-extrabold text-ink tracking-tight">
@@ -1866,11 +1906,11 @@ export default function Home() {
                             </ol>
 
                             <div className="flex flex-wrap items-center gap-4 pt-1 text-xs font-semibold">
-                                <Link href="/what-is-my-browser" className="text-secondary hover:underline underline-offset-4 inline-flex items-center gap-1">
+                                <Link href="/what-is-my-browser" className="text-secondary-ink hover:underline underline-offset-4 inline-flex items-center gap-1">
                                     <span>Inspect Browser Engine</span>
                                     <ArrowRight size={13} aria-hidden="true" />
                                 </Link>
-                                <Link href="/what-is-my-screen-resolution" className="text-ink hover:text-primary transition-colors underline underline-offset-4 inline-flex items-center gap-1">
+                                <Link href="/what-is-my-screen-resolution" className="text-ink hover:text-primary-ink transition-colors underline underline-offset-4 inline-flex items-center gap-1">
                                     <span>Check Viewport Scaling</span>
                                     <ArrowRight size={13} aria-hidden="true" />
                                 </Link>
@@ -1895,7 +1935,7 @@ export default function Home() {
                                     <button
                                         type="button"
                                         onClick={handleCopyTicketSnippet}
-                                        disabled={loading}
+                                        disabled={reportPending}
                                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand text-white text-xs font-semibold hover:opacity-95 transition-opacity disabled:opacity-50 cursor-pointer"
                                     >
                                         {ticketCopied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
@@ -1925,7 +1965,7 @@ export default function Home() {
                     }}
                     stats={stats}
                     webrtcLeak={webrtcLeak}
-                    currentTime={currentTime}
+                    currentTime={clockText}
                     downloading={downloading}
                     exportingFormat={exportingFormat}
                     senderMasked={isSharedMasked}

@@ -13,6 +13,8 @@
   --hover: 222 232 228;       /* #DEE8E4 (visible soft teal wash) */
   --brand: 0 71 62;           /* #00473E */
   --ink: 0 41 36;             /* #002924 */
+  --primary-ink: 166 63 18;   /* #A63F12 readable shade of brand orange for text */
+  --secondary-ink: 0 107 56;  /* #006B38 readable shade of brand green for text */
   --ink-muted: 61 90 85;      /* #3D5A55 (~6.7:1 on white/cream) */
   --line: rgba(0, 41, 36, 0.13);
   --line-strong: rgba(0, 41, 36, 0.28);
@@ -28,6 +30,8 @@ html.dark {
   --hover: 19 72 60;          /* #13483C (visible lifted evergreen surface) */
   --brand: 0 71 62;           /* #00473E */
   --ink: 250 246 240;         /* #FAF6F0 */
+  --primary-ink: 255 142 96;  /* #FF8E60 */
+  --secondary-ink: 52 199 127; /* #34C77F */
   --ink-muted: 183 206 201;   /* #B7CEC9 (>9:1 on dark canvas) */
   --line: rgba(183, 206, 201, 0.16);
   --line-strong: rgba(0, 158, 82, 0.44);

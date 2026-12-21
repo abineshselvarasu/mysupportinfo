@@ -24,7 +24,7 @@ function renderAnswerWithEmailLinks(text: string, isOpen: boolean): React.ReactN
                 key={`${idx}-${part}`}
                 href={`mailto:${part}`}
                 tabIndex={isOpen ? undefined : -1}
-                className="text-secondary font-semibold hover:underline underline-offset-2"
+                className="text-secondary-ink font-semibold hover:underline underline-offset-2"
             >
                 {part}
             </a>
@@ -78,7 +78,7 @@ export default function DiagnosticFaqSection({
                                     size={18}
                                     aria-hidden="true"
                                     className={`text-muted transition-transform duration-200 flex-shrink-0 ${
-                                        isOpen ? "rotate-180 text-primary" : ""
+                                        isOpen ? "rotate-180 text-primary-ink" : ""
                                     }`}
                                 />
                             </button>

@@ -22,9 +22,9 @@ export default function manifest(): MetadataRoute.Manifest {
                 type: "image/png",
             },
             {
-                src: "/apple-icon.svg",
+                src: "/apple-touch-icon.png",
                 sizes: "180x180",
-                type: "image/svg+xml",
+                type: "image/png",
             },
         ],
     };

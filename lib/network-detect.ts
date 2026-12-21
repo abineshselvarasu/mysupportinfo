@@ -8,8 +8,9 @@ export interface NetworkDiagnostics {
     vpnDetected: boolean;
 }
 
-const IP_CACHE_KEY = "msi_ip_v3";
+const IP_CACHE_KEY = "msi_ip_v4";
 const IP_CACHE_TTL = 5 * 60 * 1000;
+const LOOKUP_TIMEOUT_MS = 3000;
 
 export const VPN_ASN_KEYWORDS = [
     "vpn",
@@ -29,11 +30,13 @@ export const VPN_ASN_KEYWORDS = [
     "cloudflare",
 ];
 
-async function fetchWithTimeout(url: string, timeoutMs = 5000): Promise<Response> {
+async function fetchWithTimeout(url: string, timeoutMs = LOOKUP_TIMEOUT_MS): Promise<Response> {
     const ctrl = new AbortController();
     const tid = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
-        return await fetch(url, { signal: ctrl.signal });
+        const res = await fetch(url, { signal: ctrl.signal });
+        // Read the body inside the time limit too, so a stalled response cannot hang the page
+        return new Response(await res.text(), { status: res.status });
     } finally {
         clearTimeout(tid);
     }
@@ -74,6 +77,12 @@ export async function fetchNetworkDiagnostics(useCache = true): Promise<NetworkD
         }
     }
 
+    // Runs alongside the main lookup so a slow IPv6 check does not add to the wait
+    const ipv6Lookup = fetchWithTimeout("https://api64.ipify.org?format=json")
+        .then((res) => res.json())
+        .then((data) => (typeof data.ip === "string" && data.ip.includes(":") ? (data.ip as string) : null))
+        .catch(() => null); // IPv6 unsupported on this connection
+
     try {
         const res = await fetchWithTimeout("https://ipapi.co/json/");
         if (!res.ok) throw new Error("ipapi failed");
@@ -106,13 +115,8 @@ export async function fetchNetworkDiagnostics(useCache = true): Promise<NetworkD
 
     vpnDetected = VPN_ASN_KEYWORDS.some((k) => ispName.toLowerCase().includes(k));
 
-    try {
-        const res6 = await fetchWithTimeout("https://api64.ipify.org?format=json");
-        const d6 = await res6.json();
-        if (d6.ip?.includes(":")) ipv6 = d6.ip;
-    } catch {
-        // IPv6 unsupported on this connection
-    }
+    const publicV6 = await ipv6Lookup;
+    if (publicV6) ipv6 = publicV6;
 
     if (ip.includes(":")) {
         if (ipv6 === "Not Available") ipv6 = ip;
@@ -127,7 +131,8 @@ export async function fetchNetworkDiagnostics(useCache = true): Promise<NetworkD
 
     const result: NetworkDiagnostics = { ip, ipv6, ispName, city, country, countryCode, vpnDetected };
 
-    if (useCache && typeof window !== "undefined") {
+    // Failed lookups are not cached, so a reload retries them
+    if (useCache && ip !== "Unavailable" && typeof window !== "undefined") {
         try {
             sessionStorage.setItem(IP_CACHE_KEY, JSON.stringify({ ts: Date.now(), ...result }));
         } catch {
@@ -138,55 +143,93 @@ export async function fetchNetworkDiagnostics(useCache = true): Promise<NetworkD
     return result;
 }
 
+/** Expands an IPv6 address and returns its /64 network prefix. */
+function ipv6Prefix(address: string): string {
+    const [head, tail] = address.toLowerCase().split("%")[0].split("::");
+    const start = head ? head.split(":") : [];
+    const end = tail ? tail.split(":") : [];
+    const groups =
+        tail === undefined ? start : [...start, ...Array(Math.max(0, 8 - start.length - end.length)).fill("0"), ...end];
+    return groups.slice(0, 4).map((g) => parseInt(g || "0", 16).toString(16)).join(":");
+}
+
+/** True for LAN, link-local, loopback and carrier-NAT addresses. */
+export function isPrivateAddress(address: string): boolean {
+    if (address.includes(":")) return /^(::1$|f[cd]|fe[89ab])/i.test(address);
+    return /^(0\.|10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(address);
+}
+
+/** Two addresses match when equal, or for IPv6 when they share the same /64 network. */
+function isSameNetwork(a: string, b: string): boolean {
+    if (a.includes(":") !== b.includes(":")) return false;
+    return a.includes(":") ? ipv6Prefix(a) === ipv6Prefix(b) : a === b;
+}
+
 /**
- * Inspects local RTCPeerConnection ICE candidates (IPv4 and IPv6) via STUN
- * to detect exposed public or local addresses behind a VPN.
+ * Collects the IP addresses WebRTC exposes through ICE candidates.
+ * Returns null when WebRTC is unavailable. Browsers replace LAN addresses with
+ * random ".local" names, which reveal nothing and are ignored.
  */
-export async function scanWebRtcLeak(timeoutMs = 3000): Promise<string> {
-    if (typeof window === "undefined" || typeof RTCPeerConnection === "undefined") {
-        return "Unsupported";
-    }
+export async function collectWebRtcAddresses(timeoutMs = 3000): Promise<string[] | null> {
+    if (typeof window === "undefined" || typeof RTCPeerConnection === "undefined") return null;
 
+    let pc: RTCPeerConnection | null = null;
     try {
-        const pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
-        pc.createDataChannel("");
-        const ips = new Set<string>();
+        const conn = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
+        pc = conn;
+        conn.createDataChannel("");
+        const addresses = new Set<string>();
 
-        await new Promise<void>((resolve) => {
+        await new Promise<void>((resolve, reject) => {
             const timer = setTimeout(resolve, timeoutMs);
-            pc.onicecandidate = (e) => {
+            conn.onicecandidate = (e) => {
                 if (!e.candidate) {
                     clearTimeout(timer);
                     resolve();
                     return;
                 }
-                const cand = e.candidate.candidate;
-                const m4 = cand.match(
-                    /\b((25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\b/
-                );
-                if (m4 && !m4[0].startsWith("0.") && !m4[0].startsWith("127.")) ips.add(m4[0]);
-                const m6 = cand.match(/([0-9a-fA-F]{1,4}:){2,7}[0-9a-fA-F]{1,4}/);
-                if (m6 && !m6[0].startsWith("fe80:") && m6[0] !== "::1") ips.add(m6[0]);
+                // Candidate grammar (RFC 8839): the fifth field is the connection address
+                const address = e.candidate.candidate.split(" ")[4];
+                if (address && !address.endsWith(".local") && /[.:]/.test(address)) addresses.add(address);
             };
-            pc.createOffer()
-                .then((o) => pc.setLocalDescription(o))
-                .catch(() => {
+            conn.createOffer()
+                .then((offer) => conn.setLocalDescription(offer))
+                .catch((err) => {
                     clearTimeout(timer);
-                    resolve();
+                    reject(err);
                 });
         });
 
-        pc.close();
-
-        if (ips.size === 0) return "No Leak (Protected)";
-        const isPublic = [...ips].some(
-            (candIp) =>
-                !candIp.startsWith("192.168.") &&
-                !candIp.startsWith("10.") &&
-                !/^172\.(1[6-9]|2[0-9]|3[0-1])\./.test(candIp)
-        );
-        return isPublic ? `Public IP Exposed: ${[...ips].join(", ")}` : `Local Candidate: ${[...ips].join(", ")}`;
+        return [...addresses];
     } catch {
-        return "Unsupported";
+        return null;
+    } finally {
+        pc?.close();
     }
+}
+
+/**
+ * Compares WebRTC addresses with the public addresses websites already see.
+ * Only an address that differs from those can reveal something a VPN was hiding.
+ */
+export function assessWebRtcLeak(
+    addresses: string[] | null,
+    network: Pick<NetworkDiagnostics, "ip" | "ipv6">
+): string {
+    if (addresses === null) return "Unsupported";
+    if (addresses.length === 0) return "No Leak (Protected)";
+
+    const publicAddresses = addresses.filter((a) => !isPrivateAddress(a));
+    if (publicAddresses.length === 0) return `Local Candidate: ${addresses.join(", ")}`;
+
+    const known = [network.ip, network.ipv6].filter((v) => /^[\da-f.:]+$/i.test(v) && /[.:]/.test(v));
+    const comparable = publicAddresses.filter((a) => known.some((k) => k.includes(":") === a.includes(":")));
+    const different = comparable.filter((a) => !known.some((k) => isSameNetwork(a, k)));
+
+    if (different.length > 0) return `Public IP Exposed: ${different.join(", ")}`;
+    if (comparable.length < publicAddresses.length) {
+        const unknown = publicAddresses.filter((a) => !comparable.includes(a));
+        return `Public IP Not Compared: ${unknown.join(", ")}`;
+    }
+    return "No Leak (Same as your public IP)";
 }

@@ -2,8 +2,9 @@
 
 import React, { useState, useEffect, useId } from "react";
 import { Share2, X, Copy, Check, Shield, Globe } from "lucide-react";
-import { encodeReport, isMaskedValue } from "@/lib/report-share";
+import { buildShareUrl, encodeReport, isMaskedValue } from "@/lib/report-share";
 import { copyToClipboard as writeClipboardText } from "@/lib/clipboard";
+import { useModalDialog } from "@/components/ui/useModalDialog";
 
 export interface ShareModalProps {
     isOpen: boolean;
@@ -59,7 +60,7 @@ export default function ShareModal({ isOpen, onClose, stats, webrtcLeak }: Share
         }
         if (!stats || typeof window === "undefined") return;
         const encoded = encodeReport({ ...stats, webrtcLeak }, effectiveMask);
-        setShareUrl(`${window.location.origin}/?report=${encoded}`);
+        setShareUrl(buildShareUrl(window.location.origin, encoded));
     }, [isOpen, stats, webrtcLeak, effectiveMask]);
 
     const selectShareMode = (nextMask: boolean) => {
@@ -75,20 +76,7 @@ export default function ShareModal({ isOpen, onClose, stats, webrtcLeak }: Share
               .filter((v) => v && v !== "Unavailable" && v !== "Unknown" && v !== "Unknown ISP")
               .join(" · ") || "Detecting network details…";
 
-    useEffect(() => {
-        document.body.style.overflow = isOpen ? "hidden" : "";
-        return () => {
-            document.body.style.overflow = "";
-        };
-    }, [isOpen]);
-
-    useEffect(() => {
-        const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === "Escape" && isOpen) onClose();
-        };
-        window.addEventListener("keydown", handleKeyDown);
-        return () => window.removeEventListener("keydown", handleKeyDown);
-    }, [isOpen, onClose]);
+    const dialogRef = useModalDialog(isOpen, onClose);
 
     if (!isOpen) return null;
 
@@ -110,7 +98,7 @@ export default function ShareModal({ isOpen, onClose, stats, webrtcLeak }: Share
             aria-modal="true"
             aria-labelledby={titleId}
         >
-            <div className="relative w-full max-w-lg bg-surface text-ink border border-line-strong shadow-elevated rounded-2xl flex flex-col max-h-[90vh] overflow-hidden my-auto">
+            <div ref={dialogRef} tabIndex={-1} className="focus:outline-none relative w-full max-w-lg bg-surface text-ink border border-line-strong shadow-elevated rounded-2xl flex flex-col max-h-[90vh] overflow-hidden my-auto">
                 <div className="flex items-start justify-between p-4 sm:p-5 border-b border-line bg-well/40 flex-shrink-0">
                     <div className="flex items-start gap-3">
                         <div className="size-9 rounded-xl bg-brand text-white flex items-center justify-center flex-shrink-0">
@@ -157,14 +145,14 @@ export default function ShareModal({ isOpen, onClose, stats, webrtcLeak }: Share
                             >
                                 <Globe
                                     size={16}
-                                    className={!effectiveMask ? "text-secondary mt-0.5 flex-shrink-0" : "text-muted mt-0.5 flex-shrink-0"}
+                                    className={!effectiveMask ? "text-secondary-ink mt-0.5 flex-shrink-0" : "text-muted mt-0.5 flex-shrink-0"}
                                     aria-hidden="true"
                                 />
                                 <div className="min-w-0 flex-1 space-y-1">
                                     <div className="flex items-center justify-between gap-2 flex-wrap">
                                         <div className="flex items-center gap-2 flex-wrap">
                                             <span className="text-xs font-bold text-ink">Include IP, ISP &amp; Location</span>
-                                            <span className="text-3xs font-mono font-semibold text-secondary bg-secondary/10 border border-secondary/25 px-1.5 py-0.5 rounded">
+                                            <span className="text-3xs font-mono font-semibold text-secondary-ink bg-secondary/10 border border-secondary/25 px-1.5 py-0.5 rounded">
                                                 Support Ready
                                             </span>
                                         </div>
@@ -199,7 +187,7 @@ export default function ShareModal({ isOpen, onClose, stats, webrtcLeak }: Share
                             >
                                 <Shield
                                     size={16}
-                                    className={effectiveMask ? "text-secondary mt-0.5 flex-shrink-0" : "text-muted mt-0.5 flex-shrink-0"}
+                                    className={effectiveMask ? "text-secondary-ink mt-0.5 flex-shrink-0" : "text-muted mt-0.5 flex-shrink-0"}
                                     aria-hidden="true"
                                 />
                                 <div className="min-w-0 flex-1 space-y-1">
@@ -252,9 +240,9 @@ export default function ShareModal({ isOpen, onClose, stats, webrtcLeak }: Share
                     </div>
 
                     <div className="flex items-center gap-2.5 text-xs text-muted bg-well/40 p-3 rounded-xl border border-line">
-                        <Shield size={15} className="text-secondary flex-shrink-0" aria-hidden="true" />
+                        <Shield size={15} className="text-secondary-ink flex-shrink-0" aria-hidden="true" />
                         <span>
-                            Your system details live inside the URL parameters themselves—never uploaded to any server.
+                            Your details sit after the # in this link, a part browsers never send to our server. Anyone with the link can read them.
                         </span>
                     </div>
                 </div>

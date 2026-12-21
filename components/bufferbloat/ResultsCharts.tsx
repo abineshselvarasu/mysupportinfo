@@ -385,7 +385,7 @@ export const ResultsCharts = ({ data, result }: ResultsChartsProps) => {
                 <div className="flex flex-wrap justify-between items-start gap-3">
                     <div className="space-y-1">
                         <div className="flex items-center gap-2">
-                            <Download size={16} className="text-secondary flex-shrink-0" aria-hidden="true" />
+                            <Download size={16} className="text-secondary-ink flex-shrink-0" aria-hidden="true" />
                             <h3 className="font-bold text-sm sm:text-base text-ink">Bandwidth Throughput</h3>
                         </div>
                         <div className="flex flex-wrap items-center gap-3 text-2xs text-muted">
@@ -402,7 +402,7 @@ export const ResultsCharts = ({ data, result }: ResultsChartsProps) => {
 
                     <div className="flex items-center gap-4 font-mono text-right">
                         <div>
-                            <div className="text-lg sm:text-xl font-bold text-secondary tabular-nums">
+                            <div className="text-lg sm:text-xl font-bold text-secondary-ink tabular-nums">
                                 {(activeSample?.download ?? 0).toFixed(1)}
                             </div>
                             <span className="text-3xs uppercase text-muted inline-flex items-center gap-1">
@@ -410,7 +410,7 @@ export const ResultsCharts = ({ data, result }: ResultsChartsProps) => {
                             </span>
                         </div>
                         <div className="border-l border-line pl-4">
-                            <div className="text-lg sm:text-xl font-bold text-primary tabular-nums">
+                            <div className="text-lg sm:text-xl font-bold text-primary-ink tabular-nums">
                                 {(activeSample?.upload ?? 0).toFixed(1)}
                             </div>
                             <span className="text-3xs uppercase text-muted inline-flex items-center gap-1">
@@ -476,11 +476,11 @@ export const ResultsCharts = ({ data, result }: ResultsChartsProps) => {
                         <div className="space-y-1 font-mono">
                             <div className="flex justify-between gap-3">
                                 <span className="text-muted">Download</span>
-                                <span className="font-bold text-secondary">{s.download.toFixed(1)} Mbps</span>
+                                <span className="font-bold text-secondary-ink">{s.download.toFixed(1)} Mbps</span>
                             </div>
                             <div className="flex justify-between gap-3">
                                 <span className="text-muted">Upload</span>
-                                <span className="font-bold text-primary">{s.upload.toFixed(1)} Mbps</span>
+                                <span className="font-bold text-primary-ink">{s.upload.toFixed(1)} Mbps</span>
                             </div>
                         </div>
                     )}
@@ -492,7 +492,7 @@ export const ResultsCharts = ({ data, result }: ResultsChartsProps) => {
                 <div className="flex flex-wrap justify-between items-start gap-3">
                     <div className="space-y-1">
                         <div className="flex items-center gap-2">
-                            <Activity size={16} className="text-primary flex-shrink-0" aria-hidden="true" />
+                            <Activity size={16} className="text-primary-ink flex-shrink-0" aria-hidden="true" />
                             <h3 className="font-bold text-sm sm:text-base text-ink">Latency Under Load</h3>
                         </div>
                         <div className="flex flex-wrap items-center gap-3 text-2xs text-muted">
@@ -509,7 +509,7 @@ export const ResultsCharts = ({ data, result }: ResultsChartsProps) => {
 
                     <div className="flex items-center gap-4 font-mono text-right">
                         <div>
-                            <div className="text-lg sm:text-xl font-bold text-primary tabular-nums">
+                            <div className="text-lg sm:text-xl font-bold text-primary-ink tabular-nums">
                                 {hoveredIdx !== null
                                     ? activeSample?.latency ?? 0
                                     : result
@@ -521,7 +521,7 @@ export const ResultsCharts = ({ data, result }: ResultsChartsProps) => {
                             </span>
                         </div>
                         <div className="border-l border-line pl-4">
-                            <div className="text-lg sm:text-xl font-bold text-secondary tabular-nums">
+                            <div className="text-lg sm:text-xl font-bold text-secondary-ink tabular-nums">
                                 +
                                 {hoveredIdx !== null
                                     ? Math.max(0, (activeSample?.latency ?? derivedBaseline) - derivedBaseline)
@@ -628,11 +628,11 @@ export const ResultsCharts = ({ data, result }: ResultsChartsProps) => {
                         <div className="space-y-1 font-mono">
                             <div className="flex justify-between gap-3">
                                 <span className="text-muted">Loaded</span>
-                                <span className="font-bold text-primary">{s.latency} ms</span>
+                                <span className="font-bold text-primary-ink">{s.latency} ms</span>
                             </div>
                             <div className="flex justify-between gap-3">
                                 <span className="text-muted">Baseline</span>
-                                <span className="font-bold text-secondary">{derivedBaseline} ms</span>
+                                <span className="font-bold text-secondary-ink">{derivedBaseline} ms</span>
                             </div>
                             <div className="flex justify-between gap-3">
                                 <span className="text-muted">Delta</span>

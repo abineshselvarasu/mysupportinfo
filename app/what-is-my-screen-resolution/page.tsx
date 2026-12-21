@@ -26,6 +26,14 @@ export const metadata: Metadata = {
         description:
             "Check your screen resolution, browser viewport size, responsive breakpoint, and device pixel ratio live in your browser.",
         url: "/what-is-my-screen-resolution",
+        images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "MySupportInfo – One Link to Diagnose Any Device" }],
+    },
+    twitter: {
+        card: "summary_large_image",
+        title: "What Is My Screen Resolution? Viewport, DPR & Aspect Ratio",
+        description:
+            "Check your screen resolution, browser viewport size, responsive breakpoint, and device pixel ratio live in your browser.",
+        images: ["/og-image.png"],
     },
 };
 

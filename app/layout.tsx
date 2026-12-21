@@ -3,7 +3,7 @@ import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
-import { Analytics } from "@vercel/analytics/react";
+import ConsentAnalytics from "@/components/ui/ConsentAnalytics";
 import { SITE_URL } from "@/lib/site-config";
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -83,7 +83,7 @@ export const metadata: Metadata = {
       { url: "/favicon.svg", type: "image/svg+xml", sizes: "any" },
     ],
     apple: [
-      { url: "/apple-icon.svg", type: "image/svg+xml", sizes: "180x180" },
+      { url: "/apple-touch-icon.png", type: "image/png", sizes: "180x180" },
     ],
     shortcut: "/favicon.svg",
   },
@@ -120,8 +120,6 @@ export default function RootLayout({
             `,
           }}
         />
-        <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-        <link rel="apple-touch-icon" href="/apple-icon.svg" />
         <link rel="preconnect" href="https://ipapi.co" />
         <link rel="dns-prefetch" href="https://ipapi.co" />
         <link rel="preconnect" href="https://api64.ipify.org" />
@@ -202,7 +200,7 @@ export default function RootLayout({
           {children}
         </main>
         <Footer />
-        <Analytics />
+        <ConsentAnalytics />
       </body>
     </html>
   );

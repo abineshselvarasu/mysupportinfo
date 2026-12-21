@@ -217,7 +217,7 @@ export default function GlossaryPage() {
             <div className="max-w-site mx-auto px-5 sm:px-6 py-12 space-y-10">
                 {/* Quick Callout: Why 12 GB RAM Can Show ~4 GB or ~8 GB */}
                 <div className="bg-surface border border-line rounded-2xl p-6 sm:p-7 space-y-3">
-                    <div className="flex items-center gap-2 text-secondary">
+                    <div className="flex items-center gap-2 text-secondary-ink">
                         <ShieldCheck size={18} aria-hidden="true" />
                         <h2 className="text-base sm:text-lg font-bold text-ink">
                             Why does my 12 GB or 16 GB computer show ~4 GB or ~8 GB RAM?
@@ -262,7 +262,7 @@ export default function GlossaryPage() {
                             <section key={group.id} id={group.id} className="space-y-4 scroll-mt-24">
                                 <div className="space-y-1">
                                     <div className="flex items-center gap-2">
-                                        <Icon size={18} className="text-secondary" aria-hidden="true" />
+                                        <Icon size={18} className="text-secondary-ink" aria-hidden="true" />
                                         <h2 className="text-fluid-h2 font-bold text-ink tracking-tight">
                                             {group.title}
                                         </h2>
@@ -283,7 +283,7 @@ export default function GlossaryPage() {
                                                     className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-2xs font-semibold border w-fit ${
                                                         entry.scope === "Local browser only"
                                                             ? "bg-well border-line text-ink"
-                                                            : "bg-secondary/10 border-secondary/30 text-secondary"
+                                                            : "bg-secondary/10 border-secondary/30 text-secondary-ink"
                                                     }`}
                                                 >
                                                     {entry.scope}

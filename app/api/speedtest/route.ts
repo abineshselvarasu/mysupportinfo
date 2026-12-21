@@ -1,5 +1,3 @@
-export const runtime = "edge";
-
 const CHUNK_SIZE = 65536; // 64 KB
 const RANDOM_CHUNK = (() => {
     const buf = new Uint8Array(CHUNK_SIZE);
@@ -15,11 +13,23 @@ const NO_STORE_HEADERS = {
     "Cache-Control": "no-store, no-cache, must-revalidate, no-transform",
 };
 
+const MAX_UPLOAD_BYTES = 1024 * 1024; // The test sends 512 KB per request
+
+/** Stops other websites from using this endpoint, and its bandwidth, from their pages. */
+function rejectCrossSite(request: Request): Response | null {
+    return request.headers.get("sec-fetch-site") === "cross-site"
+        ? new Response("Forbidden", { status: 403, headers: NO_STORE_HEADERS })
+        : null;
+}
+
 /**
- * First-party edge diagnostic endpoint used by BufferbloatEngine for live
+ * First-party diagnostic endpoint used by BufferbloatEngine for live
  * RTT ping probes and uncached download/upload throughput saturation.
  */
 export async function GET(request: Request) {
+    const rejected = rejectCrossSite(request);
+    if (rejected) return rejected;
+
     const { searchParams } = new URL(request.url);
     const mode = searchParams.get("mode") || "ping";
 
@@ -63,6 +73,12 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+    const rejected = rejectCrossSite(request);
+    if (rejected) return rejected;
+    if (Number(request.headers.get("content-length")) > MAX_UPLOAD_BYTES) {
+        return new Response("Payload too large", { status: 413, headers: NO_STORE_HEADERS });
+    }
+
     let received = 0;
     try {
         const reader = request.body?.getReader();
@@ -71,6 +87,10 @@ export async function POST(request: Request) {
                 const { done, value } = await reader.read();
                 if (done) break;
                 received += value?.byteLength ?? 0;
+                if (received > MAX_UPLOAD_BYTES) {
+                    await reader.cancel();
+                    break;
+                }
             }
         }
     } catch {

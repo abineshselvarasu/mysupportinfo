@@ -64,9 +64,9 @@ export default function TermsPage() {
                     <Section title="4. Disclaimers & Contact">
                         <p>
                             The Service is provided &ldquo;as is&rdquo; and &ldquo;as available&rdquo; without warranties of any kind. For privacy details see our{" "}
-                            <Link href="/privacy" className="text-secondary font-semibold hover:underline">Privacy Policy</Link>. Contact{" "}
-                            <a href="mailto:contact@mysupportinfo.com" className="text-secondary font-semibold hover:underline">contact@mysupportinfo.com</a> or{" "}
-                            <a href="mailto:report@mysupportinfo.com" className="text-secondary font-semibold hover:underline">report@mysupportinfo.com</a>.
+                            <Link href="/privacy" className="text-secondary-ink font-semibold hover:underline">Privacy Policy</Link>. Contact{" "}
+                            <a href="mailto:contact@mysupportinfo.com" className="text-secondary-ink font-semibold hover:underline">contact@mysupportinfo.com</a> or{" "}
+                            <a href="mailto:report@mysupportinfo.com" className="text-secondary-ink font-semibold hover:underline">report@mysupportinfo.com</a>.
                         </p>
                     </Section>
                 </div>

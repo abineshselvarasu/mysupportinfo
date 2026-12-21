@@ -8,7 +8,7 @@
 ---
 
 ## 1. System Architecture & Privacy Model
-MySupportInfo is engineered as a **100% client-side Web Application** built with Next.js and Tailwind CSS.
+MySupportInfo is engineered as a **browser-based web application** built with Next.js and Tailwind CSS.
 - **Zero Database Logs:** The service does not maintain a database (no SQL, no NoSQL, no key-value store). No IP addresses, user-agent strings, hardware fingerprints, or diagnostic results are logged or stored on any server.
 - **Client-Side Execution:** All browser and hardware introspection executes locally inside the visitor's browser sandbox using standard Web APIs.
 - **Strict HTTPS / HSTS Security:** Enforced Strict-Transport-Security (HSTS) with a 2-year preload (`max-age=63072000; includeSubDomains; preload`), preventing protocol downgrade attacks.
@@ -28,9 +28,9 @@ MySupportInfo is engineered as a **100% client-side Web Application** built with
 * **Do Not Track (DNT) / Global Privacy Control (GPC):** Reads `navigator.doNotTrack` and `navigator.globalPrivacyControl` signal headers.
 
 ### Network & IP Diagnostics
-* **Public IPv4 & IPv6:** Discovered via client-side STUN / IP reflection endpoints with zero server-side logging. Supports dual-stack networks.
+* **Public IPv4 & IPv6:** Looked up from the browser through ipapi.co (fallbacks: ipwho.is, ipify.org). MySupportInfo does not store the result. Supports dual-stack networks.
 * **ISP & ASN Lookup:** Autonomous System Number (ASN) and carrier network name derived from IP routing registries.
-* **WebRTC Leak Test:** Creates local `RTCPeerConnection` instances with public STUN servers to detect whether browser WebRTC APIs expose the real public IP or local network LAN IP behind a VPN tunnel.
+* **WebRTC Leak Test:** Creates local `RTCPeerConnection` instances with public STUN servers and compares the addresses found with the public IP websites already see, warning only when they differ.
 * **Network Connection Type & Speed:** Reads effective connection generation (4G/3G) and estimated downlink bandwidth from `navigator.connection` (Network Information API).
 
 ### Hardware & Display Specifications

@@ -26,6 +26,14 @@ export const metadata: Metadata = {
         description:
             "Check your public IPv4, IPv6, ISP, and WebRTC leak posture live in your browser. 100% private with zero data logging.",
         url: "/what-is-my-ip",
+        images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "MySupportInfo – One Link to Diagnose Any Device" }],
+    },
+    twitter: {
+        card: "summary_large_image",
+        title: "What Is My IP Address? Check Public IPv4, IPv6 & Location",
+        description:
+            "Check your public IPv4, IPv6, ISP, and WebRTC leak posture live in your browser. 100% private with zero data logging.",
+        images: ["/og-image.png"],
     },
 };
 

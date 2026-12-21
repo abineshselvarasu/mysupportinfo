@@ -102,7 +102,7 @@ export default function WhatIsMyScreenResolutionClient({ faqs }: { faqs: Diagnos
                 </nav>
 
                 <div className="space-y-3">
-                    <p className="text-xs font-bold uppercase tracking-wider text-primary">
+                    <p className="text-xs font-bold uppercase tracking-wider text-primary-ink">
                         Live Display, Viewport &amp; DPR Inspector
                     </p>
                     <h1 className="text-fluid-hero font-extrabold text-ink tracking-tight leading-tight">
@@ -134,7 +134,7 @@ export default function WhatIsMyScreenResolutionClient({ faqs }: { faqs: Diagnos
                             <div className="p-6 space-y-1.5 bg-well/25">
                                 <div className="flex items-center justify-between text-xs">
                                     <span className="font-semibold text-muted">Active Browser Window (CSS Viewport)</span>
-                                    <span className="px-2 py-0.5 rounded bg-secondary/10 border border-secondary/25 text-secondary font-mono font-semibold">
+                                    <span className="px-2 py-0.5 rounded bg-secondary/10 border border-secondary/25 text-secondary-ink font-mono font-semibold">
                                         {getBreakpoint(viewport.width)}
                                     </span>
                                 </div>
@@ -237,10 +237,10 @@ export default function WhatIsMyScreenResolutionClient({ faqs }: { faqs: Diagnos
                         ].map((item) => (
                             <Link key={item.href} href={item.href} className="group p-4 rounded-xl bg-surface border border-line hover:border-line-strong transition-colors flex items-center justify-between gap-2">
                                 <div>
-                                    <div className="font-bold text-sm text-ink group-hover:text-primary transition-colors">{item.title}</div>
+                                    <div className="font-bold text-sm text-ink group-hover:text-primary-ink transition-colors">{item.title}</div>
                                     <p className="text-xs text-muted mt-0.5">{item.desc}</p>
                                 </div>
-                                <ArrowRight size={15} className="text-muted group-hover:text-primary transition-colors flex-shrink-0" aria-hidden="true" />
+                                <ArrowRight size={15} className="text-muted group-hover:text-primary-ink transition-colors flex-shrink-0" aria-hidden="true" />
                             </Link>
                         ))}
                     </div>

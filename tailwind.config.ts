@@ -18,6 +18,8 @@ const config: Config = {
         brand: "rgb(var(--brand) / <alpha-value>)",
         ink: "rgb(var(--ink) / <alpha-value>)",
         muted: "rgb(var(--ink-muted) / <alpha-value>)",
+        "primary-ink": "rgb(var(--primary-ink) / <alpha-value>)",
+        "secondary-ink": "rgb(var(--secondary-ink) / <alpha-value>)",
         line: "var(--line)",
         "line-strong": "var(--line-strong)",
 
@@ -25,6 +27,7 @@ const config: Config = {
         primary: "#FF8E60",
         "primary-dark": "#E87143",
         secondary: "#009E52",
+        "secondary-strong": "#007A40", // Behind white text
         accent: "#FFC4B7",
         background: "#FAF6F0",
         "background-dark": "#00473E",

@@ -22,6 +22,17 @@ const UPLOAD_PAYLOAD_BYTES = 524288; // 512 KB per POST chunk (safe under server
 const DOWNLOAD_MS = 3500;
 const UPLOAD_MS = 3000;
 const IDLE_MS = 1200;
+const PROBE_TIMEOUT_MS = 3000; // A probe this slow counts as severe queue delay
+const RETRY_DELAY_MS = 250; // Back off after a failed transfer instead of hammering the endpoint
+const MIN_PROBES_PER_PHASE = 2;
+
+/** Raised when too little data was measured to give an honest grade. */
+export class SpeedTestError extends Error {
+    constructor(message = "The speed test could not reach the test server.") {
+        super(message);
+        this.name = "SpeedTestError";
+    }
+}
 
 function buildUploadPayload(): Uint8Array {
     const buf = new Uint8Array(UPLOAD_PAYLOAD_BYTES);
@@ -68,24 +79,48 @@ export class BufferbloatEngine {
 
     private async measureRtt(signal: AbortSignal): Promise<number | null> {
         const start = performance.now();
+        const probeCtrl = new AbortController();
+        let timedOut = false;
+        const onAbort = () => probeCtrl.abort();
+        if (signal.aborted) return null;
+        signal.addEventListener("abort", onAbort);
+        const timer = setTimeout(() => {
+            timedOut = true;
+            probeCtrl.abort();
+        }, PROBE_TIMEOUT_MS);
         try {
             const res = await fetch(`/api/speedtest?mode=ping&t=${start.toFixed(2)}`, {
                 method: "GET",
                 cache: "no-store",
-                signal,
+                signal: probeCtrl.signal,
             });
             if (!res.ok) return null;
             await res.text();
             const rtt = performance.now() - start;
             return Number.isFinite(rtt) && rtt > 0 ? Math.max(1, Math.round(rtt)) : 1;
         } catch {
-            return null;
+            return timedOut ? PROBE_TIMEOUT_MS : null;
+        } finally {
+            clearTimeout(timer);
+            signal.removeEventListener("abort", onAbort);
         }
     }
 
+    /**
+     * Runs the full test. Rejects with SpeedTestError when the server cannot be
+     * reached, so a failed run is never presented as a perfect grade.
+     */
     public async runTest(): Promise<TestResult> {
         if (this.isRunning) throw new Error("Test already running");
         this.isRunning = true;
+        try {
+            return await this.measure();
+        } finally {
+            this.isRunning = false;
+        }
+    }
+
+    private async measure(): Promise<TestResult> {
         this.abortCtrl = new AbortController();
         const masterSignal = this.abortCtrl.signal;
 
@@ -110,7 +145,10 @@ export class BufferbloatEngine {
                 recordJitter(rtt);
             }
         }
-        const initialBaseline = idleRtts.length > 0 ? Math.round(median(idleRtts)) : 15;
+        if (idleRtts.filter((rtt) => rtt < PROBE_TIMEOUT_MS).length < MIN_PROBES_PER_PHASE) {
+            throw new SpeedTestError();
+        }
+        const initialBaseline = Math.round(median(idleRtts));
         let currentLatency = initialBaseline;
         let currentJitter = 1;
         let latestDownloadMbps = 0;
@@ -139,8 +177,11 @@ export class BufferbloatEngine {
                         `/api/speedtest?mode=down&size=${DOWNLOAD_CHUNK_BYTES}&w=${workerId}&s=${seq++}`,
                         { cache: "no-store", signal: dlCtrl.signal }
                     );
-                    const reader = res.body?.getReader();
-                    if (!reader) break;
+                    const reader = res.ok ? res.body?.getReader() : undefined;
+                    if (!reader) {
+                        await this.delay(RETRY_DELAY_MS);
+                        continue;
+                    }
                     while (!dlCtrl.signal.aborted) {
                         const { done, value } = await reader.read();
                         if (done) break;
@@ -150,7 +191,7 @@ export class BufferbloatEngine {
                     }
                 } catch {
                     if (dlCtrl.signal.aborted) break;
-                    await this.delay(40);
+                    await this.delay(RETRY_DELAY_MS);
                 }
             }
         };
@@ -203,6 +244,9 @@ export class BufferbloatEngine {
                 ? median(dlSamplesMbps)
                 : latestDownloadMbps;
         latestDownloadMbps = Number(avgDownloadMbps.toFixed(1));
+        if (dlBytesCounter.total === 0 || dlLoadedRtts.length < MIN_PROBES_PER_PHASE) {
+            throw new SpeedTestError("The connection dropped during the download test.");
+        }
         emit(50);
 
         // 2. PHASE 2: UPLOAD LOAD (50 -> 80%)
@@ -223,10 +267,12 @@ export class BufferbloatEngine {
                     if (res.ok) {
                         ulBytesCounter.total += ulPayload.byteLength;
                         ulBytesCounter.recent += ulPayload.byteLength;
+                    } else {
+                        await this.delay(RETRY_DELAY_MS);
                     }
                 } catch {
                     if (ulCtrl.signal.aborted) break;
-                    await this.delay(40);
+                    await this.delay(RETRY_DELAY_MS);
                 }
             }
         };
@@ -278,6 +324,9 @@ export class BufferbloatEngine {
                 ? median(ulSamplesMbps)
                 : latestUploadMbps;
         latestUploadMbps = Number(avgUploadMbps.toFixed(1));
+        if (ulBytesCounter.total === 0 || ulLoadedRtts.length < MIN_PROBES_PER_PHASE) {
+            throw new SpeedTestError("The connection dropped during the upload test.");
+        }
         emit(80);
 
         // 3. PHASE 3: IDLE STABILIZATION (80 -> 100%)
@@ -298,7 +347,6 @@ export class BufferbloatEngine {
         }
 
         emit(100);
-        this.isRunning = false;
 
         const basePool = postIdleRtts.length > 0 ? postIdleRtts : idleRtts;
         const avgBase = basePool.length > 0 ? median(basePool) : initialBaseline;

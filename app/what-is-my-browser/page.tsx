@@ -26,6 +26,14 @@ export const metadata: Metadata = {
         description:
             "Instantly detect what browser and version you are using. Free in-browser diagnostic tool with zero tracking.",
         url: "/what-is-my-browser",
+        images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "MySupportInfo – One Link to Diagnose Any Device" }],
+    },
+    twitter: {
+        card: "summary_large_image",
+        title: "What Is My Browser? Check Browser Name, Version & Engine",
+        description:
+            "Instantly detect what browser and version you are using. Free in-browser diagnostic tool with zero tracking.",
+        images: ["/og-image.png"],
     },
 };
 

@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Play, RotateCw, Activity, Waves, Upload, ChevronRight, ArrowRight, CheckCircle2, AlertTriangle, XCircle } from "lucide-react";
-import { BufferbloatEngine, TestResult } from "@/lib/bufferbloat-engine";
+import { BufferbloatEngine, SpeedTestError, TestResult } from "@/lib/bufferbloat-engine";
 import { ResultsCharts } from "@/components/bufferbloat/ResultsCharts";
 import DiagnosticFaqSection from "@/components/ui/DiagnosticFaqSection";
 import { BUFFERBLOAT_FAQS, BUFFERBLOAT_HOWTO_STEPS } from "@/lib/bufferbloat-content";
@@ -23,7 +23,7 @@ function getPhaseLabel(progress: number): string {
 }
 
 function gradeBadgeClasses(grade: string | undefined): string {
-    if (grade === "A" || grade === "B") return "bg-secondary text-white border-secondary";
+    if (grade === "A" || grade === "B") return "bg-secondary-strong text-white border-secondary-strong";
     if (grade === "C" || grade === "D") return "bg-primary text-foreground border-primary";
     if (grade === "F") return "bg-red-600 text-white border-red-600";
     return "bg-well text-muted border-line";
@@ -39,8 +39,8 @@ function gradeLabel(grade: string | undefined): string {
 }
 
 function bloatDeltaColor(ms: number): string {
-    if (ms <= 30) return "text-secondary";
-    if (ms <= 100) return "text-primary";
+    if (ms <= 30) return "text-secondary-ink";
+    if (ms <= 100) return "text-primary-ink";
     return "text-red-500";
 }
 
@@ -48,6 +48,7 @@ export default function BufferbloatPage() {
     const [progress, setProgress] = useState(0);
     const [result, setResult] = useState<TestResult | null>(null);
     const [isRunning, setIsRunning] = useState(false);
+    const [errorMessage, setErrorMessage] = useState<string | null>(null);
     const [runMetrics, setRunMetrics] = useState<RunMetrics | null>(null);
     const [metricsHistory, setMetricsHistory] = useState<RunMetrics[]>([]);
     const engineRef = useRef<BufferbloatEngine | null>(null);
@@ -55,6 +56,7 @@ export default function BufferbloatPage() {
     useEffect(() => {
         return () => {
             engineRef.current?.abort();
+            engineRef.current = null;
         };
     }, []);
 
@@ -65,6 +67,7 @@ export default function BufferbloatPage() {
         setRunMetrics(null);
         setMetricsHistory([]);
         setResult(null);
+        setErrorMessage(null);
 
         const engine = new BufferbloatEngine((data) => {
             setProgress(data.progress);
@@ -74,9 +77,17 @@ export default function BufferbloatPage() {
         engineRef.current = engine;
         try {
             const data = await engine.runTest();
-            setResult(data);
+            if (engineRef.current === engine) setResult(data);
+        } catch (err) {
+            if (engineRef.current !== engine) return;
+            setProgress(0);
+            setRunMetrics(null);
+            setMetricsHistory([]);
+            setErrorMessage(
+                err instanceof SpeedTestError ? err.message : "Something went wrong while running the test."
+            );
         } finally {
-            setIsRunning(false);
+            if (engineRef.current === engine) setIsRunning(false);
         }
     };
 
@@ -93,6 +104,8 @@ export default function BufferbloatPage() {
             : "Finishing"
         : result
         ? "Completed"
+        : errorMessage
+        ? "Failed"
         : "Standby";
 
     const hasData = metricsHistory.length > 0;
@@ -134,7 +147,7 @@ export default function BufferbloatPage() {
 
                 {/* Header */}
                 <div className="max-w-3xl space-y-3">
-                    <p className="text-xs font-bold uppercase tracking-wider text-primary">
+                    <p className="text-xs font-bold uppercase tracking-wider text-primary-ink">
                         Loaded Latency, Ping Spike &amp; Router Queue Check
                     </p>
                     <h1 className="text-fluid-hero font-extrabold text-ink tracking-tight leading-tight">
@@ -197,7 +210,7 @@ export default function BufferbloatPage() {
                         <div className="grid grid-cols-3 gap-4 w-full border-t border-b border-line py-4 text-center">
                             <div>
                                 <div className="inline-flex items-center gap-1 text-2xs font-semibold text-muted mb-1">
-                                    <Activity size={12} className="text-secondary" aria-hidden="true" />
+                                    <Activity size={12} className="text-secondary-ink" aria-hidden="true" />
                                     <span>{result ? "Bloat Spike" : "Ping"}</span>
                                 </div>
                                 <div className="text-lg sm:text-xl font-mono font-bold text-ink tabular-nums">
@@ -206,7 +219,7 @@ export default function BufferbloatPage() {
                             </div>
                             <div className="border-x border-line px-2">
                                 <div className="inline-flex items-center gap-1 text-2xs font-semibold text-muted mb-1">
-                                    <Waves size={12} className="text-primary" aria-hidden="true" />
+                                    <Waves size={12} className="text-primary-ink" aria-hidden="true" />
                                     <span>Jitter</span>
                                 </div>
                                 <div className="text-lg sm:text-xl font-mono font-bold text-ink tabular-nums">
@@ -215,7 +228,7 @@ export default function BufferbloatPage() {
                             </div>
                             <div>
                                 <div className="inline-flex items-center gap-1 text-2xs font-semibold text-muted mb-1">
-                                    <Upload size={12} className="text-secondary" aria-hidden="true" />
+                                    <Upload size={12} className="text-secondary-ink" aria-hidden="true" />
                                     <span>Upload</span>
                                 </div>
                                 <div className="text-lg sm:text-xl font-mono font-bold text-ink tabular-nums">
@@ -230,6 +243,18 @@ export default function BufferbloatPage() {
                             </p>
                         )}
 
+                        {errorMessage && (
+                            <div
+                                role="alert"
+                                className="w-full flex items-start gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs text-ink leading-relaxed"
+                            >
+                                <AlertTriangle size={16} className="text-red-700 dark:text-red-400 mt-0.5 flex-shrink-0" aria-hidden="true" />
+                                <p>
+                                    <strong className="font-bold">Test not completed.</strong> {errorMessage} No grade was given. Check your connection, then try again.
+                                </p>
+                            </div>
+                        )}
+
                         <button
                             type="button"
                             onClick={startTest}
@@ -237,7 +262,7 @@ export default function BufferbloatPage() {
                             className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3 bg-primary text-foreground font-bold text-sm rounded-xl hover:bg-primary-dark transition-colors disabled:opacity-50 cursor-pointer"
                         >
                             {isRunning ? <RotateCw size={16} className="animate-spin" aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
-                            <span>{isRunning ? "Testing Connection…" : result ? "Run Test Again" : "Start Bufferbloat Test"}</span>
+                            <span>{isRunning ? "Testing Connection…" : result ? "Run Test Again" : errorMessage ? "Try Again" : "Start Bufferbloat Test"}</span>
                         </button>
                     </div>
 
@@ -322,8 +347,8 @@ export default function BufferbloatPage() {
                                     <div key={item.app} className="px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs">
                                         <span className="font-medium text-ink">{item.app}</span>
                                         <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
-                                            {item.ok === true && <CheckCircle2 size={14} className="text-secondary" aria-hidden="true" />}
-                                            {item.ok === false && (result && result.latency > 100 ? <XCircle size={14} className="text-red-500" aria-hidden="true" /> : <AlertTriangle size={14} className="text-primary" aria-hidden="true" />)}
+                                            {item.ok === true && <CheckCircle2 size={14} className="text-secondary-ink" aria-hidden="true" />}
+                                            {item.ok === false && (result && result.latency > 100 ? <XCircle size={14} className="text-red-500" aria-hidden="true" /> : <AlertTriangle size={14} className="text-primary-ink" aria-hidden="true" />)}
                                             <span className={item.ok === null ? "text-muted font-normal" : ""}>{item.status}</span>
                                         </span>
                                     </div>
@@ -343,7 +368,7 @@ export default function BufferbloatPage() {
                                     Synchronized download, upload, and loaded ping telemetry across test phases — hover or drag across either chart to inspect samples.
                                 </p>
                             </div>
-                            <span className={`text-xs font-mono font-semibold flex-shrink-0 ${result ? "text-secondary" : "text-primary"}`}>
+                            <span className={`text-xs font-mono font-semibold flex-shrink-0 ${result ? "text-secondary-ink" : "text-primary-ink"}`}>
                                 {result ? "Diagnostic Complete" : "Live Streaming…"}
                             </span>
                         </div>
@@ -415,7 +440,7 @@ export default function BufferbloatPage() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                         {BUFFERBLOAT_HOWTO_STEPS.map((step) => (
                             <div key={step.position} className="bg-surface border border-line rounded-2xl p-5 space-y-2">
-                                <span className="inline-flex items-center justify-center size-7 rounded-lg bg-well border border-line text-xs font-mono font-bold text-secondary">
+                                <span className="inline-flex items-center justify-center size-7 rounded-lg bg-well border border-line text-xs font-mono font-bold text-secondary-ink">
                                     {step.position}
                                 </span>
                                 <h3 className="text-sm font-bold text-ink">{step.name}</h3>
@@ -437,7 +462,7 @@ export default function BufferbloatPage() {
                             <p className="text-muted">Your baseline reaction speed when the network has zero congestion.</p>
                         </div>
                         <div>
-                            <div className="font-bold text-primary mb-1">Loaded Ping Delta (+ms)</div>
+                            <div className="font-bold text-primary-ink mb-1">Loaded Ping Delta (+ms)</div>
                             <p className="text-muted">How much latency climbs under download and upload saturation—the true measure of bloat.</p>
                         </div>
                         <div>

@@ -39,6 +39,11 @@ export interface SharedReportData {
     timestamp: number;
 }
 
+const REQUIRED_TEXT_FIELDS = [
+    "browserName", "browserVersion", "osName", "resolution", "windowSize", "pixelRatio", "colorDepth",
+    "ram", "webglVendor", "language", "persistence", "doNotTrack", "ip", "ipv6", "ispName", "location", "timezone",
+] as const;
+
 export const MASKED_PLACEHOLDER = "[Masked for Privacy]";
 export const MASKED_SHORT = "[Masked]";
 
@@ -47,6 +52,27 @@ export const MASKED_SHORT = "[Masked]";
  */
 export function isMaskedValue(val?: string | null): boolean {
     return val === MASKED_PLACEHOLDER || val === MASKED_SHORT;
+}
+
+/**
+ * Hides WebRTC results that contain a public IP address. Every export and share
+ * path uses this whenever the visitor chose to leave their IP out.
+ */
+export function maskWebRtcResult(result: string): string {
+    return result.startsWith("Public IP") ? MASKED_PLACEHOLDER : result;
+}
+
+/** Builds a share link. The report sits after "#", which browsers never send to a server. */
+export function buildShareUrl(origin: string, encoded: string): string {
+    return `${origin}/#report=${encoded}`;
+}
+
+/** Reads the encoded report from a URL. Older links used "?report=", so both forms work. */
+export function getEncodedReport(url: { hash: string; search: string }): string | null {
+    return (
+        new URLSearchParams(url.hash.replace(/^#/, "")).get("report") ||
+        new URLSearchParams(url.search).get("report")
+    );
 }
 
 /**
@@ -104,8 +130,6 @@ export function encodeReport(
 ): string {
     const loc = [stats.city, stats.country].filter(Boolean).join(", ");
     const webrtcVal = stats.webrtcLeak || "Protected (Report)";
-    const isWebRtcSafe = webrtcVal.startsWith("No Leak") || webrtcVal.startsWith("Local Candidate");
-    const isWebRtcNeutral = isWebRtcSafe || webrtcVal === "Unsupported" || webrtcVal.startsWith("Protected");
 
     const payload: SharedReportData = {
         browserName: stats.browserName || "Unknown Browser",
@@ -141,7 +165,7 @@ export function encodeReport(
         latency: stats.latency || "N/A",
         connectionType: stats.connectionType || "N/A",
         connectionSpeed: stats.connectionSpeed || "N/A",
-        webrtcLeak: maskSensitive && !isWebRtcNeutral ? MASKED_PLACEHOLDER : webrtcVal,
+        webrtcLeak: maskSensitive ? maskWebRtcResult(webrtcVal) : webrtcVal,
         privacyMasked: maskSensitive,
         userAgent: stats.userAgent || "Shared device snapshot",
         timezone: stats.timezone || "UTC",
@@ -178,10 +202,24 @@ export function decodeReport(encoded: string): SharedReportData | null {
         }
         const json = new TextDecoder().decode(bytes);
         const parsed = JSON.parse(json);
-        if (parsed && typeof parsed === "object" && parsed.browserName) {
-            return parsed as SharedReportData;
+        if (!parsed || typeof parsed !== "object" || !parsed.browserName) return null;
+
+        // Links can be edited or cut short, so never trust field types
+        const report: Record<string, unknown> = {};
+        for (const [key, value] of Object.entries(parsed)) {
+            if (["string", "number", "boolean"].includes(typeof value)) report[key] = value;
         }
-        return null;
+        for (const key of REQUIRED_TEXT_FIELDS) {
+            if (typeof report[key] !== "string") report[key] = "Unknown";
+        }
+        if (typeof report.cpuCores === "undefined") report.cpuCores = "Unknown";
+        if (typeof report.timestamp !== "number" || !Number.isFinite(new Date(report.timestamp).getTime())) {
+            report.timestamp = Date.now();
+        }
+        for (const key of ["webrtcLeak", "latency", "countryCode"]) {
+            if (key in report && typeof report[key] !== "string") delete report[key];
+        }
+        return report as unknown as SharedReportData;
     } catch {
         return null;
     }

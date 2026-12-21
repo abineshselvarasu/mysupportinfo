@@ -100,7 +100,7 @@ export default function Header() {
                                     href={item.href}
                                     onClick={closeMenu}
                                     className={`flex items-center justify-between py-3.5 text-sm font-semibold transition-colors ${
-                                        active ? "text-primary font-bold" : "text-ink hover:text-primary"
+                                        active ? "text-primary-ink font-bold" : "text-ink hover:text-primary-ink"
                                     }`}
                                 >
                                     <span>{item.label}</span>

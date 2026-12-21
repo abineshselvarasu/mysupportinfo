@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { Shield, X, CheckCircle2, Ban, BarChart2, Cookie } from "lucide-react";
+import { useModalDialog } from "@/components/ui/useModalDialog";
+import { CONSENT_UPDATED_EVENT, COOKIE_PREFS_KEY } from "@/lib/consent";
 
 interface CookiePreferences {
     necessary: boolean;
@@ -10,7 +12,6 @@ interface CookiePreferences {
     timestamp: string;
 }
 
-const COOKIE_PREFS_KEY = "msi_cookie_consent_v1";
 
 export function CookiePreferencesButton({
     className = "",
@@ -37,7 +38,7 @@ export function CookiePreferencesButton({
 export default function CookieManager() {
     const [isOpen, setIsOpen] = useState(false);
     const [showBanner, setShowBanner] = useState(false);
-    const [analytics, setAnalytics] = useState(true);
+    const [analytics, setAnalytics] = useState(false);
     const [toastMessage, setToastMessage] = useState<string | null>(null);
 
     useEffect(() => {
@@ -45,7 +46,7 @@ export default function CookieManager() {
             const stored = localStorage.getItem(COOKIE_PREFS_KEY);
             if (stored) {
                 const parsed: CookiePreferences = JSON.parse(stored);
-                setAnalytics(parsed.analytics ?? true);
+                setAnalytics(parsed.analytics === true);
             } else {
                 const timer = setTimeout(() => setShowBanner(true), 1200);
                 return () => clearTimeout(timer);
@@ -61,13 +62,7 @@ export default function CookieManager() {
         return () => window.removeEventListener("open-cookie-preferences", handleOpen);
     }, []);
 
-    useEffect(() => {
-        const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === "Escape" && isOpen) setIsOpen(false);
-        };
-        window.addEventListener("keydown", handleKeyDown);
-        return () => window.removeEventListener("keydown", handleKeyDown);
-    }, [isOpen]);
+    const dialogRef = useModalDialog(isOpen, () => setIsOpen(false));
 
     const savePreferences = useCallback((enableAnalytics: boolean) => {
         const prefs: CookiePreferences = {
@@ -79,7 +74,7 @@ export default function CookieManager() {
 
         try {
             localStorage.setItem(COOKIE_PREFS_KEY, JSON.stringify(prefs));
-            window.dispatchEvent(new CustomEvent("cookie-preferences-updated", { detail: prefs }));
+            window.dispatchEvent(new CustomEvent(CONSENT_UPDATED_EVENT, { detail: prefs }));
         } catch {
             // storage disabled
         }
@@ -103,7 +98,7 @@ export default function CookieManager() {
                     >
                         <div className="flex items-start sm:items-center justify-between gap-2.5 flex-1 min-w-0">
                             <div className="flex items-start sm:items-center gap-2.5 min-w-0">
-                                <Cookie size={16} className="text-primary flex-shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
+                                <Cookie size={16} className="text-primary-ink flex-shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
                                 <p className="text-xs text-muted leading-snug">
                                     <strong className="text-ink font-semibold">Privacy Notice:</strong>{" "}
                                     Essential session storage only plus optional anonymous page analytics—zero ad tracking.
@@ -168,7 +163,7 @@ export default function CookieManager() {
                         if (e.target === e.currentTarget) setIsOpen(false);
                     }}
                 >
-                    <div className="bg-surface text-ink border border-line-strong rounded-2xl shadow-elevated max-w-lg w-full overflow-hidden my-8">
+                    <div ref={dialogRef} tabIndex={-1} className="focus:outline-none bg-surface text-ink border border-line-strong rounded-2xl shadow-elevated max-w-lg w-full overflow-hidden my-8">
                         <div className="px-6 py-5 bg-brand text-white flex items-start justify-between gap-4 border-b border-white/10">
                             <div className="flex items-center gap-3">
                                 <div className="size-9 rounded-lg bg-white/10 text-primary flex items-center justify-center flex-shrink-0">
@@ -197,10 +192,10 @@ export default function CookieManager() {
                             <div className="p-4 rounded-xl border border-line bg-well/60 space-y-1.5">
                                 <div className="flex items-center justify-between gap-3">
                                     <div className="flex items-center gap-2">
-                                        <CheckCircle2 size={15} className="text-secondary" aria-hidden="true" />
+                                        <CheckCircle2 size={15} className="text-secondary-ink" aria-hidden="true" />
                                         <span className="font-semibold text-sm text-ink">Strictly Necessary Storage</span>
                                     </div>
-                                    <span className="text-xs font-mono font-semibold text-secondary">Always Active</span>
+                                    <span className="text-xs font-mono font-semibold text-secondary-ink">Always Active</span>
                                 </div>
                                 <p className="text-xs text-muted leading-relaxed">
                                     Remembers theme selection, consent preferences, and a 5-minute session IP cache to prevent rate limits.
@@ -210,7 +205,7 @@ export default function CookieManager() {
                             <div className="p-4 rounded-xl border border-line bg-surface space-y-1.5">
                                 <div className="flex items-center justify-between gap-3">
                                     <div className="flex items-center gap-2">
-                                        <BarChart2 size={15} className="text-primary" aria-hidden="true" />
+                                        <BarChart2 size={15} className="text-primary-ink" aria-hidden="true" />
                                         <span className="font-semibold text-sm text-ink">Anonymous Performance Analytics</span>
                                     </div>
                                     <button

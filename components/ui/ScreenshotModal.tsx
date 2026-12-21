@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useId } from "react";
+import React, { useState, useId } from "react";
 import {
     Download, X, Shield, Check, Globe, Wifi, Monitor,
     HardDrive, Cpu, Palette, Lock, EyeOff, Terminal,
@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { generateDiagnosticCSV, downloadCSV } from "@/lib/export-csv";
 import { isMaskedValue } from "@/lib/report-share";
+import { useModalDialog } from "@/components/ui/useModalDialog";
 
 export type FieldId =
     | "browser"
@@ -254,20 +255,9 @@ export default function ScreenshotModal({
     const [csvExported, setCsvExported] = useState(false);
     const titleId = useId();
 
-    useEffect(() => {
-        document.body.style.overflow = isOpen ? "hidden" : "";
-        return () => {
-            document.body.style.overflow = "";
-        };
-    }, [isOpen]);
-
-    useEffect(() => {
-        const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === "Escape" && isOpen && !downloading) onClose();
-        };
-        window.addEventListener("keydown", handleKeyDown);
-        return () => window.removeEventListener("keydown", handleKeyDown);
-    }, [isOpen, downloading, onClose]);
+    const dialogRef = useModalDialog(isOpen, () => {
+        if (!downloading) onClose();
+    });
 
     if (!isOpen) return null;
 
@@ -351,7 +341,7 @@ export default function ScreenshotModal({
             aria-modal="true"
             aria-labelledby={titleId}
         >
-            <div className="relative w-full max-w-3xl bg-surface text-ink border border-line-strong shadow-elevated rounded-2xl flex flex-col max-h-[90vh] overflow-hidden my-auto">
+            <div ref={dialogRef} tabIndex={-1} className="focus:outline-none relative w-full max-w-3xl bg-surface text-ink border border-line-strong shadow-elevated rounded-2xl flex flex-col max-h-[90vh] overflow-hidden my-auto">
                 {/* Header */}
                 <div className="flex items-start justify-between p-5 sm:p-6 border-b border-line bg-well/40">
                     <div className="flex items-start gap-3">
@@ -442,7 +432,7 @@ export default function ScreenshotModal({
                         )}
                     </div>
                     {isIpPrivacyMasked && (
-                        <span className="text-xs font-semibold text-secondary">
+                        <span className="text-xs font-semibold text-secondary-ink">
                             &#10003; Personal IP &amp; location hidden
                         </span>
                     )}
@@ -461,7 +451,7 @@ export default function ScreenshotModal({
                                         </h4>
                                         {category.badge && (
                                             isIpPrivacyMasked ? (
-                                                <span className="inline-flex items-center gap-1 text-2xs font-semibold text-secondary bg-secondary/10 border border-secondary/25 px-2 py-0.5 rounded-md">
+                                                <span className="inline-flex items-center gap-1 text-2xs font-semibold text-secondary-ink bg-secondary/10 border border-secondary/25 px-2 py-0.5 rounded-md">
                                                     <Check size={10} aria-hidden="true" />
                                                     IP / Location Hidden
                                                 </span>
@@ -492,6 +482,7 @@ export default function ScreenshotModal({
                                                 key={field.id}
                                                 type="button"
                                                 onClick={() => toggleField(field.id)}
+                                                aria-pressed={isSelected}
                                                 disabled={downloading || isSenderRedacted}
                                                 className={`p-3 rounded-xl border text-left flex flex-col justify-between transition-colors ${
                                                     isSenderRedacted
@@ -505,7 +496,7 @@ export default function ScreenshotModal({
                                                     <div className="flex items-center gap-2 min-w-0">
                                                         <Icon
                                                             size={14}
-                                                            className={isSelected ? (field.isSensitive ? "text-amber-600 dark:text-amber-400" : "text-secondary") : "text-muted"}
+                                                            className={isSelected ? (field.isSensitive ? "text-amber-600 dark:text-amber-400" : "text-secondary-ink") : "text-muted"}
                                                             aria-hidden="true"
                                                         />
                                                         <span className="text-xs font-semibold text-ink truncate">

@@ -7,7 +7,7 @@ export default function NotFound() {
             <div className="max-w-site mx-auto px-5 sm:px-6">
                 <div className="max-w-2xl bg-surface border border-line rounded-2xl p-8 sm:p-10 shadow-subtle space-y-6">
                     <div className="space-y-2">
-                        <p className="text-xs font-mono font-bold uppercase tracking-wider text-primary">
+                        <p className="text-xs font-mono font-bold uppercase tracking-wider text-primary-ink">
                             HTTP 404 &middot; Route Not Found
                         </p>
                         <h1 className="text-fluid-h1 font-extrabold text-ink tracking-tight">
