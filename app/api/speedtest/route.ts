@@ -1,3 +1,6 @@
+// Edge runs this close to each visitor. A single fixed region would inflate ping for everyone far from it.
+export const runtime = "edge";
+
 const CHUNK_SIZE = 65536; // 64 KB
 const RANDOM_CHUNK = (() => {
     const buf = new Uint8Array(CHUNK_SIZE);
