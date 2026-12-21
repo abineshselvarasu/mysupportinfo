@@ -1908,7 +1908,11 @@ export default function Home() {
                             </ol>
 
                             <div className="flex flex-wrap items-center gap-4 pt-1 text-xs font-semibold">
-                                <Link href="/what-is-my-browser" className="text-secondary-ink hover:underline underline-offset-4 inline-flex items-center gap-1">
+                                <Link href="/send-system-info" className="text-secondary-ink hover:underline underline-offset-4 inline-flex items-center gap-1">
+                                    <span>How to Send Info to IT Support</span>
+                                    <ArrowRight size={13} aria-hidden="true" />
+                                </Link>
+                                <Link href="/what-is-my-browser" className="text-ink hover:text-primary-ink transition-colors underline underline-offset-4 inline-flex items-center gap-1">
                                     <span>Inspect Browser Engine</span>
                                     <ArrowRight size={13} aria-hidden="true" />
                                 </Link>

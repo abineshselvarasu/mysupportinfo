@@ -86,6 +86,7 @@ app/
   page.tsx                        Main diagnostics dashboard
   api/speedtest/route.ts          Ping, download and upload endpoint
   bufferbloat/                    Bufferbloat test
+  send-system-info/               Guide to sending a report to IT support
   what-is-my-browser/             Browser tool
   what-is-my-ip/                  IP address tool
   what-is-my-screen-resolution/   Screen tool

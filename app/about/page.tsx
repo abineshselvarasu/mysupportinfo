@@ -75,7 +75,7 @@ export default function AboutPage() {
                             Find out whether your connection lags when it is busy with the{" "}
                             <Link href="/bufferbloat" className={linkClass}>bufferbloat test</Link>.
                         </li>
-                        <li>Send a report as a link, image, PDF, CSV file or plain text, with your IP address and location hidden if you prefer.</li>
+                        <li>Send a report as a link, image, PDF, CSV file or plain text, with your IP address and location hidden if you prefer. See <Link href="/send-system-info" className={linkClass}>how to send it to IT support</Link>.</li>
                     </ul>
                 </Section>
 

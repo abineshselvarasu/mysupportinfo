@@ -6,6 +6,7 @@ MySupportInfo (also written My Support Info) is a free, browser-based device dia
 
 ## Core Diagnostic Tools
 - [System Diagnostics Dashboard](https://www.mysupportinfo.com/): Instant inspection of browser version, operating system, public IP, screen resolution, WebGL GPU, RAM, WebRTC leaks, and network quality.
+- [Send System Info to IT Support](https://www.mysupportinfo.com/send-system-info): How to send a device report to a technician, which format to choose, and a ready-made message for IT teams.
 - [What Is My Browser](https://www.mysupportinfo.com/what-is-my-browser): Detects browser engine, exact major and minor version, user agent string, JavaScript status, cookie persistence, and client hints.
 - [What Is My IP Address](https://www.mysupportinfo.com/what-is-my-ip): Dual-stack IPv4 and IPv6 detection, ISP organization name, autonomous system (ASN), approximate geolocation, and WebRTC privacy leak audits.
 - [What Is My Screen Resolution](https://www.mysupportinfo.com/what-is-my-screen-resolution): Physical monitor resolution, active CSS viewport dimensions, device pixel ratio (DPR), color depth, and screen orientation.

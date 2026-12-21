@@ -28,6 +28,9 @@ export default function Footer() {
                             <Link className="hover:text-primary transition-colors w-fit py-0.5" href="/">
                                 Device Overview
                             </Link>
+                            <Link className="hover:text-primary transition-colors w-fit py-0.5" href="/send-system-info">
+                                Send Info to IT Support
+                            </Link>
                             <Link className="hover:text-primary transition-colors w-fit py-0.5" href="/what-is-my-browser">
                                 What Is My Browser
                             </Link>

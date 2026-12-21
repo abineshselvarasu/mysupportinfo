@@ -4,6 +4,7 @@ import { SITE_URL } from '@/lib/site-config';
 /** Change a date only when that page's visible content changes, so search engines can trust it. */
 const PAGES = [
     { path: '', updated: '2026-12-21' },
+    { path: '/send-system-info', updated: '2026-12-21' },
     { path: '/what-is-my-browser', updated: '2026-12-21' },
     { path: '/what-is-my-ip', updated: '2026-12-21' },
     { path: '/what-is-my-screen-resolution', updated: '2026-12-21' },
