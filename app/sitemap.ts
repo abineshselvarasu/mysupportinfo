@@ -1,7 +1,7 @@
 import { MetadataRoute } from 'next';
 import { SITE_URL } from '@/lib/site-config';
 
-const LAST_MODIFIED = new Date('2026-12-08T00:00:00.000Z');
+const LAST_MODIFIED = new Date('2026-12-21T00:00:00.000Z');
 
 export default function sitemap(): MetadataRoute.Sitemap {
     return [
@@ -34,6 +34,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
             lastModified: LAST_MODIFIED,
             changeFrequency: 'weekly',
             priority: 0.9,
+        },
+        {
+            url: `${SITE_URL}/glossary`,
+            lastModified: LAST_MODIFIED,
+            changeFrequency: 'monthly',
+            priority: 0.8,
         },
         {
             url: `${SITE_URL}/faq`,

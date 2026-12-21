@@ -52,6 +52,9 @@ export default function Footer() {
                             Resources &amp; Legal
                         </h2>
                         <nav aria-label="Footer legal and support navigation" className="flex flex-col gap-1.5 text-sm text-white/85">
+                            <Link className="hover:text-primary transition-colors w-fit py-0.5" href="/glossary">
+                                Parameter Glossary
+                            </Link>
                             <Link className="hover:text-primary transition-colors w-fit py-0.5" href="/faq">
                                 Help &amp; FAQ
                             </Link>

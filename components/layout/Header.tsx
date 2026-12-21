@@ -89,6 +89,7 @@ export default function Header() {
                             { href: "/what-is-my-browser", label: "What Is My Browser" },
                             { href: "/what-is-my-screen-resolution", label: "Screen Resolution & Viewport" },
                             { href: "/bufferbloat", label: "Bufferbloat Latency Test" },
+                            { href: "/glossary", label: "Parameter Glossary" },
                             { href: "/faq", label: "Help & FAQ" },
                             { href: "/privacy", label: "Privacy Architecture" },
                         ].map((item) => {

@@ -99,7 +99,7 @@ export default function FAQLayout({ children }: { children: React.ReactNode }) {
                 name: "Why does my detected RAM or CPU core count differ from my computer's exact specs?",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "Modern browsers deliberately restrict hardware reporting to protect user privacy against device fingerprinting. The Device Memory API rounds RAM into privacy buckets (typically capped at 8 GB), and navigator.hardwareConcurrency reports logical hyperthreaded CPU threads rather than physical CPU cores. These values represent the computing capacity accessible to your web browser.",
+                  text: "Modern browsers deliberately round hardware reporting to protect user privacy against device fingerprinting. The Device Memory API (navigator.deviceMemory) rounds RAM down to power-of-2 buckets (0.5, 1, 2, 4, or 8 GB) and typically caps at 8 GB—so a 12 GB device normally reports ~8 GB. Privacy browsers like Brave (Shields farbling) or anti-fingerprinting extensions can lower it further to ~4 GB, while Firefox and Safari omit the API entirely. navigator.hardwareConcurrency reports logical CPU threads rather than physical cores.",
                 },
               },
               {

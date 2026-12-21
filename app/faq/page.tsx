@@ -29,7 +29,7 @@ const faqs: DiagnosticFaqItem[] = [
     },
     {
         q: "Why does my detected RAM or CPU core count differ from my computer's exact specs?",
-        a: "Modern browsers intentionally cap Device Memory values into coarse buckets (often up to 8 GB) and report logical threads via navigator.hardwareConcurrency to reduce cross-site fingerprinting.",
+        a: "Modern browsers intentionally round hardware reporting to reduce cross-site fingerprinting. navigator.deviceMemory rounds RAM down to power-of-2 buckets (0.5, 1, 2, 4, or 8 GB) and typically caps at 8 GB—so a 12 GB device normally reports ~8 GB. Privacy browsers like Brave (Shields farbling) and anti-fingerprinting extensions can lower that further to ~4 GB. Firefox and Safari omit the API entirely. navigator.hardwareConcurrency reports logical CPU threads rather than physical cores.",
     },
     {
         q: "What is the difference between Screen Resolution and Viewport Size?",

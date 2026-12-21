@@ -9,7 +9,12 @@ export interface SharedReportData {
     orientation?: string;
     touchSupport?: string;
     cpuCores: number | string;
+    cpuArch?: string;
     ram: string;
+    hdrSupport?: string;
+    pointerType?: string;
+    graphicsApis?: string;
+    jsHeapMemory?: string;
     webglVendor: string;
     batteryLevel?: string;
     batteryCharging?: string;
@@ -67,7 +72,12 @@ export function encodeReport(
         orientation?: string;
         touchSupport?: string;
         cpuCores?: number | string;
+        cpuArch?: string;
         ram?: string;
+        hdrSupport?: string;
+        pointerType?: string;
+        graphicsApis?: string;
+        jsHeapMemory?: string;
         webglVendor?: string;
         batteryLevel?: string;
         batteryCharging?: string;
@@ -108,7 +118,12 @@ export function encodeReport(
         orientation: stats.orientation || "Unknown",
         touchSupport: stats.touchSupport || "N/A",
         cpuCores: stats.cpuCores || "Unknown",
+        cpuArch: stats.cpuArch || "Not exposed",
         ram: stats.ram || "Unknown",
+        hdrSupport: stats.hdrSupport || "Unknown",
+        pointerType: stats.pointerType || "Unknown",
+        graphicsApis: stats.graphicsApis || "Unknown",
+        jsHeapMemory: stats.jsHeapMemory || "Not exposed",
         webglVendor: stats.webglVendor || "Unknown",
         batteryLevel: stats.batteryLevel || "N/A",
         batteryCharging: stats.batteryCharging || "N/A",

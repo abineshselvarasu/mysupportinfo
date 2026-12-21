@@ -79,6 +79,7 @@ A: If the Bufferbloat Test (https://www.mysupportinfo.com/bufferbloat) results i
 - [What Is My IP Address](https://www.mysupportinfo.com/what-is-my-ip): IPv4/IPv6, ISP lookup, and WebRTC privacy audit.
 - [What Is My Screen Resolution](https://www.mysupportinfo.com/what-is-my-screen-resolution): Display resolution, viewport, and DPR scaling.
 - [Bufferbloat Latency Test](https://www.mysupportinfo.com/bufferbloat): Loaded latency and jitter diagnostic with letter grading.
+- [Parameter Glossary](https://www.mysupportinfo.com/glossary): Detailed explanation of Web API sources, privacy-rounded RAM (`navigator.deviceMemory`), CPU architecture, HDR, WebGPU, and JS heap memory.
 - [Knowledge Base (FAQ)](https://www.mysupportinfo.com/faq): Technical explanations and troubleshooting guides.
 - [Privacy Policy](https://www.mysupportinfo.com/privacy): Zero database storage and client-side processing guarantee.
 - [Terms of Use](https://www.mysupportinfo.com/terms): Terms of service and official contact channels.

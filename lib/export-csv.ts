@@ -13,7 +13,12 @@ export interface DiagnosticExportData {
     orientation?: string;
     touchSupport?: string;
     cpuCores?: number | string;
+    cpuArch?: string;
     ram?: string;
+    hdrSupport?: string;
+    pointerType?: string;
+    graphicsApis?: string;
+    jsHeapMemory?: string;
     webglVendor?: string;
     batteryLevel?: string;
     batteryCharging?: string;
@@ -61,7 +66,12 @@ export function generateDiagnosticCSV(
         ["screen", "Display", "Screen Orientation", data.orientation || "Unknown"],
         ["hardware", "Display", "Touch Support", data.touchSupport || "None"],
         ["hardware", "Hardware", "CPU Logical Cores", String(data.cpuCores ?? "Unknown")],
-        ["hardware", "Hardware", "RAM Estimate", data.ram || "Unknown"],
+        ["hardware", "Hardware", "CPU Architecture", data.cpuArch || "Not exposed"],
+        ["hardware", "Hardware", "RAM Estimate (Browser-Rounded)", data.ram || "Unknown"],
+        ["hardware", "Hardware", "Tab JS Memory (Not RAM)", data.jsHeapMemory || "Not exposed"],
+        ["screen", "Display", "HDR Support", data.hdrSupport || "Unknown"],
+        ["hardware", "Display", "Primary Pointer Input", data.pointerType || "Unknown"],
+        ["gpu", "Hardware", "Graphics APIs", data.graphicsApis || "Unknown"],
         ["gpu", "Hardware", "GPU WebGL Renderer", data.webglVendor || "Unknown"],
         ["battery", "Hardware", "Battery Level", data.batteryLevel || "Unknown"],
         ["battery", "Hardware", "Battery Charging", data.batteryCharging || "Unknown"],

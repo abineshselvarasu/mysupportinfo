@@ -2,9 +2,20 @@ type NavigatorWithHints = Navigator & {
     brave?: { isBrave?: () => Promise<boolean> };
     globalPrivacyControl?: boolean;
     deviceMemory?: number;
+    gpu?: unknown;
     userAgentData?: {
         platform?: string;
-        getHighEntropyValues?: (hints: string[]) => Promise<{ platform?: string }>;
+        getHighEntropyValues?: (
+            hints: string[]
+        ) => Promise<{ platform?: string; architecture?: string; bitness?: string }>;
+    };
+};
+
+type PerformanceWithMemory = Performance & {
+    memory?: {
+        usedJSHeapSize: number;
+        totalJSHeapSize: number;
+        jsHeapSizeLimit: number;
     };
 };
 
@@ -41,6 +52,119 @@ export function detectGlobalPrivacyControl(): string {
     if (typeof navigator === "undefined") return "Not Set";
     const nav = navigator as NavigatorWithHints;
     return nav.globalPrivacyControl === true ? "ENABLED" : "Not Set";
+}
+
+/**
+ * Formats navigator.deviceMemory honestly to reflect W3C power-of-2 rounding
+ * and anti-fingerprinting caps/perturbation (e.g. 12 GB reporting as 8 GB or 4 GB).
+ */
+export function formatDeviceMemory(): string {
+    if (typeof navigator === "undefined") return "Not exposed";
+    const mem = (navigator as NavigatorWithHints).deviceMemory;
+    return typeof mem === "number" && Number.isFinite(mem) && mem > 0
+        ? `~${mem} GB (browser-rounded)`
+        : "Not exposed";
+}
+
+/**
+ * Reads CPU architecture and bitness via Chromium User-Agent Client Hints.
+ */
+export async function detectCpuArchitecture(): Promise<string> {
+    if (typeof navigator === "undefined") return "Not exposed";
+    const nav = navigator as NavigatorWithHints;
+    try {
+        const hints = await nav.userAgentData?.getHighEntropyValues?.([
+            "architecture",
+            "bitness",
+        ]);
+        const arch = hints?.architecture?.trim();
+        const bitness = hints?.bitness?.trim();
+        if (arch && bitness) return `${arch} (${bitness}-bit)`;
+        if (arch) return arch;
+        if (bitness) return `${bitness}-bit`;
+    } catch {
+        // High-entropy hints unavailable or blocked
+    }
+    return "Not exposed";
+}
+
+/**
+ * Checks CSS dynamic-range media query for HDR display support.
+ */
+export function detectHdrSupport(): string {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+        return "Unknown";
+    }
+    try {
+        return window.matchMedia("(dynamic-range: high)").matches
+            ? "HDR Supported"
+            : "SDR (Standard)";
+    } catch {
+        return "Unknown";
+    }
+}
+
+/**
+ * Detects primary pointing input precision via CSS Interaction Media Features.
+ */
+export function detectPointerType(): string {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+        return "Unknown";
+    }
+    try {
+        if (window.matchMedia("(pointer: fine)").matches) {
+            return "Fine (Mouse / Trackpad)";
+        }
+        if (window.matchMedia("(pointer: coarse)").matches) {
+            return "Coarse (Touch)";
+        }
+        if (window.matchMedia("(pointer: none)").matches) {
+            return "None";
+        }
+    } catch {
+        // Ignore unsupported matchMedia query
+    }
+    return "Unknown";
+}
+
+/**
+ * Reports browser graphics API availability (WebGL 2 / WebGL 1 and WebGPU)
+ * without triggering extra permission prompts.
+ */
+export function detectGraphicsCapabilities(): string {
+    if (typeof document === "undefined" || typeof navigator === "undefined") {
+        return "Unknown";
+    }
+    const apis: string[] = [];
+    try {
+        const canvas = document.createElement("canvas");
+        if (canvas.getContext("webgl2")) {
+            apis.push("WebGL 2");
+        } else if (canvas.getContext("webgl")) {
+            apis.push("WebGL 1");
+        }
+    } catch {
+        // WebGL disabled or blocked
+    }
+    if ("gpu" in navigator && Boolean((navigator as NavigatorWithHints).gpu)) {
+        apis.push("WebGPU");
+    }
+    return apis.length > 0 ? apis.join(" · ") : "Unavailable";
+}
+
+/**
+ * Reads Chromium's non-standard performance.memory JS tab heap statistics.
+ * Note: represents JavaScript heap for this browser tab only, not physical RAM.
+ */
+export function detectJsHeapMemory(): string {
+    if (typeof performance === "undefined") return "Not exposed";
+    const mem = (performance as PerformanceWithMemory).memory;
+    if (!mem || !Number.isFinite(mem.jsHeapSizeLimit) || mem.jsHeapSizeLimit <= 0) {
+        return "Not exposed";
+    }
+    const usedMb = Math.round(mem.usedJSHeapSize / (1024 * 1024));
+    const limitMb = Math.round(mem.jsHeapSizeLimit / (1024 * 1024));
+    return `${usedMb.toLocaleString()} MB used / ${limitMb.toLocaleString()} MB limit`;
 }
 
 function platformToOS(platform: string, ua: string): string | null {

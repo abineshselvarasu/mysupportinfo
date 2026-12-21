@@ -18,9 +18,15 @@ import { downloadDiagnosticPDF, type DiagnosticPdfGroup } from "@/lib/export-pdf
 import { copyToClipboard } from "@/lib/clipboard";
 import {
     detectBrowserInfo,
+    detectCpuArchitecture,
     detectGlobalPrivacyControl,
+    detectGraphicsCapabilities,
+    detectHdrSupport,
+    detectJsHeapMemory,
     detectOSName,
+    detectPointerType,
     formatDPR,
+    formatDeviceMemory,
     getScreenOrientation,
 } from "@/lib/device-detect";
 import { fetchNetworkDiagnostics, scanWebRtcLeak } from "@/lib/network-detect";
@@ -51,7 +57,12 @@ interface SystemStats {
     orientation: string;
     touchSupport: string;
     cpuCores: number | string;
+    cpuArch: string;
     ram: string;
+    hdrSupport: string;
+    pointerType: string;
+    graphicsApis: string;
+    jsHeapMemory: string;
     webglVendor: string;
     batteryLevel: string;
     batteryCharging: string;
@@ -76,6 +87,8 @@ interface MetricRowDef {
     copyText?: string;
     simpleHelp: string;
     technicalHelp: string;
+    helpHref?: string;
+    helpLinkLabel?: string;
     status?: "good" | "warn" | "bad" | "neutral";
     statusLabel?: string;
     isCode?: boolean;
@@ -206,7 +219,12 @@ export default function Home() {
                     orientation: decoded.orientation || "Unknown",
                     touchSupport: decoded.touchSupport || "N/A",
                     cpuCores: decoded.cpuCores,
+                    cpuArch: decoded.cpuArch || "Not exposed",
                     ram: decoded.ram,
+                    hdrSupport: decoded.hdrSupport || "Unknown",
+                    pointerType: decoded.pointerType || "Unknown",
+                    graphicsApis: decoded.graphicsApis || "Unknown",
+                    jsHeapMemory: decoded.jsHeapMemory || "Not exposed",
                     webglVendor: decoded.webglVendor,
                     batteryLevel: decoded.batteryLevel || "N/A",
                     batteryCharging: decoded.batteryCharging || "N/A",
@@ -242,9 +260,10 @@ export default function Home() {
                 if (p.get("report") && decodeReport(p.get("report")!)) return;
             }
             const ua = navigator.userAgent;
-            const [{ browserName, browserVersion }, osName] = await Promise.all([
+            const [{ browserName, browserVersion }, osName, cpuArch] = await Promise.all([
                 detectBrowserInfo(ua),
                 detectOSName(ua),
+                detectCpuArchitecture(),
             ]);
 
             // @ts-expect-error - Experimental Network Info API
@@ -252,9 +271,12 @@ export default function Home() {
             const connType = conn?.effectiveType?.toUpperCase() || "N/A";
             const connSpeed = conn?.downlink ? `${conn.downlink} Mbps` : "N/A";
             const persistence = navigator.cookieEnabled ? "ENABLED" : "DISABLED";
-            // @ts-expect-error - Experimental Device Memory API
-            const ram = navigator.deviceMemory ? `~${navigator.deviceMemory} GB` : "Unknown";
+            const ram = formatDeviceMemory();
             const cpu = navigator.hardwareConcurrency || "Unknown";
+            const hdrSupport = detectHdrSupport();
+            const pointerType = detectPointerType();
+            const graphicsApis = detectGraphicsCapabilities();
+            const jsHeapMemory = detectJsHeapMemory();
             let latency = conn?.rtt ? `${conn.rtt} ms` : "N/A";
 
             if (latency === "N/A" && typeof window !== "undefined") {
@@ -353,7 +375,12 @@ export default function Home() {
                 orientation,
                 touchSupport,
                 cpuCores: cpu,
+                cpuArch,
                 ram,
+                hdrSupport,
+                pointerType,
+                graphicsApis,
+                jsHeapMemory,
                 webglVendor: webgl,
                 batteryLevel,
                 batteryCharging,
@@ -463,7 +490,11 @@ export default function Home() {
             "[Hardware & Display]",
             line("Display / Color:", `${stats.resolution} · ${stats.colorDepth} · ${stats.pixelRatio} DPR`),
             line("Window / Orient:", `${stats.windowSize} · ${stats.orientation || "Unknown"}`),
-            line("CPU & Memory:", `${stats.cpuCores} CPU threads · ${stats.ram} RAM`),
+            line("CPU & Memory:", `${stats.cpuCores} CPU threads · ${stats.ram}`),
+            line("CPU Arch:", stats.cpuArch || "Not exposed"),
+            line("HDR / Pointer:", `${stats.hdrSupport || "Unknown"} · ${stats.pointerType || "Unknown"}`),
+            line("Graphics APIs:", stats.graphicsApis || "Unknown"),
+            line("Tab JS Heap:", stats.jsHeapMemory || "Not exposed"),
             line("GPU Renderer:", stats.webglVendor),
             line("Touch / Battery:", `${stats.touchSupport}${batteryStr}`),
             line("Timezone/Clock:", `${stats.timezone} · ${currentTime || "—"}`),
@@ -966,9 +997,67 @@ export default function Home() {
             icon: Cpu,
             simpleLabel: "Processor & Memory",
             technicalLabel: "CPU Threads & Device Memory",
-            value: loading ? "…" : `${stats?.cpuCores} CPU threads · ${stats?.ram} RAM`,
-            simpleHelp: "Browsers round memory numbers intentionally (often capping at ~8 GB) to protect against tracking.",
-            technicalHelp: "navigator.hardwareConcurrency (logical threads) & navigator.deviceMemory privacy-bucket estimate.",
+            value: loading ? "…" : `${stats?.cpuCores} CPU threads · ${stats?.ram}`,
+            copyText: loading ? undefined : `${stats?.cpuCores} CPU threads · ${stats?.ram}`,
+            simpleHelp:
+                "Browsers hide exact RAM for privacy and round down to coarse buckets (0.5, 1, 2, 4, or 8 GB). A 12 GB device normally reports ~8 GB—and privacy shields like Brave can lower it to ~4 GB.",
+            technicalHelp:
+                "navigator.hardwareConcurrency (logical threads) & W3C navigator.deviceMemory (power-of-2 bucket, typically capped at 8 GB; may be farbled/reduced to 4 GB by Brave Shields or privacy extensions). Unsupported on Firefox/Safari.",
+            helpHref: "/glossary#device-memory",
+            helpLinkLabel: "Why RAM looks lower",
+        },
+        {
+            id: "cpu_arch",
+            fieldId: "hardware",
+            category: "hardware",
+            icon: Cpu,
+            simpleLabel: "CPU Architecture",
+            technicalLabel: "UA Client Hints Architecture & Bitness",
+            value: loading ? "…" : stats?.cpuArch || "Not exposed",
+            copyText: loading || !stats?.cpuArch || stats.cpuArch === "Not exposed" ? undefined : stats.cpuArch,
+            simpleHelp: "Shows your processor family and 32/64-bit mode when shared by Chromium browsers.",
+            technicalHelp: "userAgentData.getHighEntropyValues(['architecture', 'bitness']). Not exposed in Firefox or Safari.",
+            helpHref: "/glossary#cpu-architecture",
+            helpLinkLabel: "How architecture is detected",
+        },
+        {
+            id: "hdr_pointer",
+            fieldId: "screen",
+            category: "hardware",
+            icon: Monitor,
+            simpleLabel: "Display Range & Input",
+            technicalLabel: "CSS HDR Dynamic Range & Pointer Media",
+            value: loading ? "…" : `${stats?.hdrSupport || "Unknown"} · ${stats?.pointerType || "Unknown"}`,
+            simpleHelp: "Checks whether your display reports HDR capability and whether your main input is a mouse/trackpad or touch.",
+            technicalHelp: "CSS media queries: (dynamic-range: high) and (pointer: fine | coarse | none).",
+            helpHref: "/glossary#hdr-pointer",
+            helpLinkLabel: "Learn more",
+        },
+        {
+            id: "graphics_apis",
+            fieldId: "gpu",
+            category: "hardware",
+            icon: Zap,
+            simpleLabel: "Graphics API Support",
+            technicalLabel: "WebGL 2 / WebGPU Capabilities",
+            value: loading ? "…" : stats?.graphicsApis || "Unknown",
+            simpleHelp: "Confirms which modern 3D and hardware-acceleration engines your browser supports.",
+            technicalHelp: "Probes WebGL 2/1 canvas context and navigator.gpu (WebGPU) availability without extra permissions.",
+            helpHref: "/glossary#graphics-apis",
+            helpLinkLabel: "Learn more",
+        },
+        {
+            id: "js_heap",
+            fieldId: "hardware",
+            category: "hardware",
+            icon: HardDrive,
+            simpleLabel: "Tab JS Memory (Not RAM)",
+            technicalLabel: "performance.memory JS Heap",
+            value: loading ? "…" : stats?.jsHeapMemory || "Not exposed",
+            simpleHelp: "Memory currently used by this single browser tab's JavaScript engine—not your computer's installed RAM.",
+            technicalHelp: "Non-standard Chromium performance.memory (usedJSHeapSize / jsHeapSizeLimit). Not exposed on Firefox/Safari.",
+            helpHref: "/glossary#js-heap",
+            helpLinkLabel: "Difference from system RAM",
         },
         {
             id: "gpu",
@@ -1639,6 +1728,17 @@ export default function Home() {
                                                     {isExpanded && (
                                                         <p className="mt-2.5 ml-6 md:ml-6 text-xs text-muted bg-well/50 border border-line rounded-lg px-3.5 py-2.5 max-w-3xl leading-relaxed">
                                                             {helpText}
+                                                            {row.helpHref && (
+                                                                <>
+                                                                    {" "}
+                                                                    <Link
+                                                                        href={row.helpHref}
+                                                                        className="font-semibold text-secondary hover:underline underline-offset-2"
+                                                                    >
+                                                                        {row.helpLinkLabel || "Learn more"} &rarr;
+                                                                    </Link>
+                                                                </>
+                                                            )}
                                                         </p>
                                                     )}
                                                 </div>
@@ -1652,13 +1752,21 @@ export default function Home() {
                                     <span>
                                         Showing {visibleRows.length} items in <strong>{audienceMode === "simple" ? "Plain English" : "Engineer"}</strong> mode. Use the category tabs above to inspect all {metricRows.length} metrics.
                                     </span>
-                                    <button
-                                        type="button"
-                                        onClick={() => setAudienceMode(audienceMode === "simple" ? "technical" : "simple")}
-                                        className="font-semibold text-secondary hover:underline underline-offset-4 w-fit cursor-pointer"
-                                    >
-                                        Switch to {audienceMode === "simple" ? "Engineer Mode" : "Plain English"}
-                                    </button>
+                                    <div className="flex items-center gap-4 flex-wrap">
+                                        <Link
+                                            href="/glossary"
+                                            className="font-semibold text-secondary hover:underline underline-offset-4 w-fit"
+                                        >
+                                            How data is detected
+                                        </Link>
+                                        <button
+                                            type="button"
+                                            onClick={() => setAudienceMode(audienceMode === "simple" ? "technical" : "simple")}
+                                            className="font-semibold text-secondary hover:underline underline-offset-4 w-fit cursor-pointer"
+                                        >
+                                            Switch to {audienceMode === "simple" ? "Engineer Mode" : "Plain English"}
+                                        </button>
+                                    </div>
                                 </div>
                             )}
                         </div>
