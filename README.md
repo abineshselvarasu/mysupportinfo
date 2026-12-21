@@ -89,7 +89,7 @@ app/
   what-is-my-browser/             Browser tool
   what-is-my-ip/                  IP address tool
   what-is-my-screen-resolution/   Screen tool
-  glossary/  faq/                 Reference pages
+  about/  glossary/  faq/         Reference pages
   privacy/  terms/                Legal pages
   sitemap.ts  robots.ts           Search engine files
 components/
@@ -103,12 +103,13 @@ lib/
   export-csv.ts  export-pdf.ts    Report exports
   report-share.ts                 Share link encoding
   consent.ts                      Analytics consent
-  seo-schema.ts  site-config.ts   Structured data and site URL
+  seo-metadata.ts  seo-schema.ts  Page metadata and structured data
+  site-config.ts                  Site name and URL
 public/
   llms.txt  llms-full.txt         Site summaries for AI tools
 ```
 
-The site URL is set in `lib/site-config.ts`. When adding a page, also add it to `app/sitemap.ts`.
+The site URL is set in `lib/site-config.ts`. When adding a page, use `buildPageMetadata` for its title and description, and add it to `app/sitemap.ts`.
 
 ## License
 

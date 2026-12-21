@@ -1,41 +1,14 @@
-import type { Metadata } from "next";
+import { buildPageMetadata } from "@/lib/seo-metadata";
 import WhatIsMyBrowserClient from "./WhatIsMyBrowserClient";
 import type { DiagnosticFaqItem } from "@/components/ui/DiagnosticFaqSection";
 import { buildToolJsonLd } from "@/lib/seo-schema";
 
-export const metadata: Metadata = {
-    title: "What Is My Browser? Check Browser Name, Version & Engine",
+export const metadata = buildPageMetadata({
+    title: "What Is My Browser? Name, Version & Engine",
     description:
-        "Instantly detect what browser and version you are using. Check rendering engine, JavaScript, cookies, and full user-agent string locally with zero tracking.",
-    keywords: [
-        "what is my browser",
-        "what browser am I using",
-        "check browser version",
-        "my browser details",
-        "detect browser",
-        "browser rendering engine",
-        "user agent checker",
-        "chrome version test",
-        "safari version check",
-    ],
-    alternates: {
-        canonical: "/what-is-my-browser",
-    },
-    openGraph: {
-        title: "What Is My Browser? Check Browser Name, Version & Engine",
-        description:
-            "Instantly detect what browser and version you are using. Free in-browser diagnostic tool with zero tracking.",
-        url: "/what-is-my-browser",
-        images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "MySupportInfo – One Link to Diagnose Any Device" }],
-    },
-    twitter: {
-        card: "summary_large_image",
-        title: "What Is My Browser? Check Browser Name, Version & Engine",
-        description:
-            "Instantly detect what browser and version you are using. Free in-browser diagnostic tool with zero tracking.",
-        images: ["/og-image.png"],
-    },
-};
+        "See which browser and version you are using, plus its engine, cookies, JavaScript and full user-agent string. Free, with nothing to install.",
+    path: "/what-is-my-browser",
+});
 
 const browserFaqs: DiagnosticFaqItem[] = [
     {

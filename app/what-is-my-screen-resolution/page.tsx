@@ -1,43 +1,20 @@
-import type { Metadata } from "next";
+import { buildPageMetadata } from "@/lib/seo-metadata";
 import WhatIsMyScreenResolutionClient from "./WhatIsMyScreenResolutionClient";
 import type { DiagnosticFaqItem } from "@/components/ui/DiagnosticFaqSection";
 import { buildToolJsonLd } from "@/lib/seo-schema";
 
-export const metadata: Metadata = {
-    title: "What Is My Screen Resolution? Viewport, DPR & Aspect Ratio",
+export const metadata = buildPageMetadata({
+    title: "What Is My Screen Resolution & Aspect Ratio?",
     description:
-        "Check your physical screen resolution, live CSS browser viewport size, device pixel ratio (DPR), responsive breakpoint, and color depth live in your browser.",
-    keywords: [
-        "what is my screen resolution",
-        "check screen size",
-        "viewport size online",
-        "screen resolution tester",
-        "device pixel ratio",
-        "DPR checker",
-        "color depth tester",
-        "display aspect ratio",
-        "css viewport size",
-    ],
-    alternates: {
-        canonical: "/what-is-my-screen-resolution",
-    },
-    openGraph: {
-        title: "What Is My Screen Resolution? Viewport, DPR & Aspect Ratio",
-        description:
-            "Check your screen resolution, browser viewport size, responsive breakpoint, and device pixel ratio live in your browser.",
-        url: "/what-is-my-screen-resolution",
-        images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "MySupportInfo – One Link to Diagnose Any Device" }],
-    },
-    twitter: {
-        card: "summary_large_image",
-        title: "What Is My Screen Resolution? Viewport, DPR & Aspect Ratio",
-        description:
-            "Check your screen resolution, browser viewport size, responsive breakpoint, and device pixel ratio live in your browser.",
-        images: ["/og-image.png"],
-    },
-};
+        "Check your monitor's resolution and aspect ratio, plus browser window size, device pixel ratio and color depth. Updates live as you resize or zoom.",
+    path: "/what-is-my-screen-resolution",
+});
 
 const screenFaqs: DiagnosticFaqItem[] = [
+    {
+        q: "What aspect ratio is my monitor?",
+        a: "Your aspect ratio is shown at the top of this page. It is your screen's width divided by its height, in the simplest whole numbers. 1920x1080, 2560x1440 and 3840x2160 are all 16:9, 1920x1200 and 2560x1600 are 16:10, and 3440x1440 is sold as 21:9. Some sizes give unusual numbers: 1366x768 works out as 683:384, which is almost exactly 16:9.",
+    },
     {
         q: "What is the difference between screen resolution and browser viewport?",
         a: "Screen resolution is the total pixel grid reported by your monitor hardware (for example, 1920x1080 or 3840x2160 scaled by OS DPI). Browser viewport size is the inner CSS pixel area inside your active browser window excluding OS taskbars, tabs, bookmarks bars, and scrollbars.",

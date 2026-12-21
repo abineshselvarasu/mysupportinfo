@@ -41,6 +41,7 @@ import {
     getScreenOrientation,
 } from "@/lib/device-detect";
 import { assessWebRtcLeak, collectWebRtcAddresses, fetchNetworkDiagnostics } from "@/lib/network-detect";
+import { HOME_APP_SCHEMA } from "@/lib/seo-schema";
 import { SITE_URL } from "@/lib/site-config";
 
 type TabType = "overview" | "network" | "browser" | "hardware" | "privacy";
@@ -1232,6 +1233,7 @@ export default function Home() {
 
     return (
         <>
+            <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(HOME_APP_SCHEMA) }} />
             <script
                 type="application/ld+json"
                 dangerouslySetInnerHTML={{
@@ -1326,10 +1328,10 @@ export default function Home() {
                                     <span>Runs locally in your browser &middot; Zero stored logs</span>
                                 </div>
                                 <h1 className="text-fluid-hero font-extrabold text-ink tracking-tight leading-tight">
-                                    What Is My Browser, IP &amp; System Info?
+                                    MySupportInfo: Share Your Device Details With IT Support
                                 </h1>
                                 <p className="text-fluid-lead text-muted max-w-xl leading-relaxed">
-                                    One instant page to check your device setup, spot internet leaks, and send clear answers to IT support—built to make sense to anyone.
+                                    See your browser, system, IP address and screen details on one page, then send them as a link, PDF or image. Nothing to install.
                                 </p>
                             </div>
 

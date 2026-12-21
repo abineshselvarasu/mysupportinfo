@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import { buildPageMetadata } from "@/lib/seo-metadata";
 import { BUFFERBLOAT_FAQS, BUFFERBLOAT_HOWTO_STEPS } from "@/lib/bufferbloat-content";
 import { buildToolJsonLd } from "@/lib/seo-schema";
 
@@ -6,51 +6,12 @@ const TITLE = "Bufferbloat Test – Loaded Latency & Lag Fix";
 const DESCRIPTION =
   "Run a free bufferbloat test to measure unloaded vs loaded ping and jitter. Get an A–F router grade and fix Valorant/LoL lag spikes or Zoom freezes.";
 
-export const metadata: Metadata = {
-  title: TITLE,
-  description: DESCRIPTION,
-  keywords: [
-    "bufferbloat test",
-    "buffer test",
-    "bloat test",
-    "bufferbloat",
-    "what is bufferbloat",
-    "how to fix bufferbloat",
-    "bufferbloat latency test",
-    "network latency under load",
-    "loaded latency test",
-    "ping spike test",
-    "valorant desync fix",
-    "league of legends lag spikes",
-    "gaming lag test",
-    "jitter test",
-    "router bufferbloat fix",
-    "sqm bufferbloat",
-    "cake algorithm router",
-    "fq_codel",
-    "unloaded vs loaded ping",
-    "discord lag test",
-    "zoom freezing fix",
-    "wifi latency test",
-    "waveform bufferbloat alternative",
-    "mysupportinfo bufferbloat",
-    "network quality grade",
-  ],
-  alternates: { canonical: "/bufferbloat" },
-  openGraph: {
-    type: "website",
+export const metadata = buildPageMetadata({
     title: TITLE,
-    description: DESCRIPTION,
-    url: "/bufferbloat",
-    images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "MySupportInfo Bufferbloat Test" }],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: TITLE,
-    description: DESCRIPTION,
-    images: ["/og-image.png"],
-  },
-};
+    description:
+        DESCRIPTION,
+    path: "/bufferbloat",
+});
 
 export default function BufferbloatLayout({ children }: { children: React.ReactNode }) {
   const toolSchemas = buildToolJsonLd({

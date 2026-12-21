@@ -2,7 +2,7 @@
 
 > One Link to Diagnose Any Device. Instant client-side system, browser, network, and bufferbloat latency diagnostics for remote teams, IT helpdesks, and developers with zero tracking.
 
-MySupportInfo is a free, 100% in-browser device diagnostic platform. It allows users, IT technicians, sysadmins, and support teams to inspect comprehensive hardware, browser, and network specifications in under 3 seconds without downloading software, configuring agents, or storing user logs.
+MySupportInfo (also written My Support Info) is a free, browser-based device diagnostic tool. It allows users, IT technicians, sysadmins, and support teams to inspect comprehensive hardware, browser, and network specifications in under 3 seconds without downloading software, configuring agents, or storing user logs.
 
 ## Core Diagnostic Tools
 - [System Diagnostics Dashboard](https://www.mysupportinfo.com/): Instant inspection of browser version, operating system, public IP, screen resolution, WebGL GPU, RAM, WebRTC leaks, and network quality.
@@ -12,6 +12,7 @@ MySupportInfo is a free, 100% in-browser device diagnostic platform. It allows u
 - [Bufferbloat Latency Test](https://www.mysupportinfo.com/bufferbloat): Measures network latency and jitter under heavy loaded download and upload conditions, issuing an official letter grade from A to F.
 
 ## Documentation and Help
+- [About MySupportInfo](https://www.mysupportinfo.com/about): What the site does, who runs it, and how to get in touch.
 - [Parameter Glossary & How Data Is Detected](https://www.mysupportinfo.com/glossary): Web API sources for every metric, including why browsers round RAM (e.g., 12 GB showing as 8 GB or 4 GB), CPU architecture, HDR, WebGPU, and JS heap memory.
 - [Knowledge Base & FAQ](https://www.mysupportinfo.com/faq): Answers to common questions regarding device detection, user-agent data, WebRTC leaks, and latency under load.
 - [Privacy Policy](https://www.mysupportinfo.com/privacy): Detailed information on our client-side execution model, zero database storage guarantee, and GDPR/CCPA compliance.

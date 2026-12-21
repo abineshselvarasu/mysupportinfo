@@ -106,10 +106,10 @@ export default function WhatIsMyScreenResolutionClient({ faqs }: { faqs: Diagnos
                         Live Display, Viewport &amp; DPR Inspector
                     </p>
                     <h1 className="text-fluid-hero font-extrabold text-ink tracking-tight leading-tight">
-                        What Is My Screen Resolution?
+                        What Is My Screen Resolution &amp; Aspect Ratio?
                     </h1>
                     <p className="text-fluid-lead text-muted leading-relaxed max-w-2xl">
-                        See your full monitor size alongside your live browser window dimensions—resize or zoom your browser to watch how websites adapt.
+                        See your monitor&rsquo;s resolution and aspect ratio alongside your live browser window dimensions—resize or zoom your browser to watch how websites adapt.
                     </p>
                 </div>
 
@@ -121,7 +121,7 @@ export default function WhatIsMyScreenResolutionClient({ faqs }: { faqs: Diagnos
                             <div className="p-6 space-y-1.5">
                                 <div className="flex items-center justify-between text-xs">
                                     <span className="font-semibold text-muted">Full Monitor Area (Screen Resolution)</span>
-                                    <span className="font-mono font-semibold text-ink">{aspectLabel}</span>
+                                    <span className="text-muted">Aspect ratio <span className="font-mono font-semibold text-ink">{aspectLabel}</span></span>
                                 </div>
                                 <div className="text-3xl sm:text-4xl font-mono font-extrabold text-ink tabular-nums">
                                     {screenRes.width > 0 ? `${screenRes.width} × ${screenRes.height}` : "Measuring…"}

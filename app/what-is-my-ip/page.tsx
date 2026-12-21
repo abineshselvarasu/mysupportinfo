@@ -1,43 +1,20 @@
-import type { Metadata } from "next";
+import { buildPageMetadata } from "@/lib/seo-metadata";
 import WhatIsMyIpClient from "./WhatIsMyIpClient";
 import type { DiagnosticFaqItem } from "@/components/ui/DiagnosticFaqSection";
 import { buildToolJsonLd } from "@/lib/seo-schema";
 
-export const metadata: Metadata = {
-    title: "What Is My IP Address? Check Public IPv4, IPv6 & Location",
+export const metadata = buildPageMetadata({
+    title: "What Is My IP Address? IPv4, IPv6 & ISP",
     description:
-        "Check what is my IP address: discover your public IPv4, IPv6, ISP provider, ASN routing info, approximate city location, and WebRTC privacy leaks live with zero tracking.",
-    keywords: [
-        "what is my ip",
-        "what is my ip address",
-        "my ip address",
-        "check my ip",
-        "public ip lookup",
-        "ipv6 test online",
-        "what is my isp",
-        "webrtc leak check",
-        "cgnat ip check",
-    ],
-    alternates: {
-        canonical: "/what-is-my-ip",
-    },
-    openGraph: {
-        title: "What Is My IP Address? Check Public IPv4, IPv6 & Location",
-        description:
-            "Check your public IPv4, IPv6, ISP, and WebRTC leak posture live in your browser. 100% private with zero data logging.",
-        url: "/what-is-my-ip",
-        images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "MySupportInfo – One Link to Diagnose Any Device" }],
-    },
-    twitter: {
-        card: "summary_large_image",
-        title: "What Is My IP Address? Check Public IPv4, IPv6 & Location",
-        description:
-            "Check your public IPv4, IPv6, ISP, and WebRTC leak posture live in your browser. 100% private with zero data logging.",
-        images: ["/og-image.png"],
-    },
-};
+        "See your public (external) IPv4 and IPv6 address, internet provider and approximate location, and check whether WebRTC reveals a different IP address.",
+    path: "/what-is-my-ip",
+});
 
 const ipFaqs: DiagnosticFaqItem[] = [
+    {
+        q: "What is my external IP address?",
+        a: "Your external IP address is another name for your public IP address, the one websites see when you connect. It is shown at the top of this page as IPv4, IPv6 or both, depending on your internet provider. It is different from the internal address your router gives each device, such as 192.168.1.5.",
+    },
     {
         q: "What is an IP address and who assigns it?",
         a: "An IP (Internet Protocol) address is a unique numerical label assigned to your network router or cellular device by your Internet Service Provider (ISP). Websites use your public IP address as the return destination to route web pages, video streams, and API responses back to you.",

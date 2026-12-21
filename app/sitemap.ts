@@ -1,63 +1,20 @@
 import { MetadataRoute } from 'next';
 import { SITE_URL } from '@/lib/site-config';
 
-const LAST_MODIFIED = new Date('2026-12-21T00:00:00.000Z');
+/** Change a date only when that page's visible content changes, so search engines can trust it. */
+const PAGES = [
+    { path: '', updated: '2026-12-21' },
+    { path: '/what-is-my-browser', updated: '2026-12-21' },
+    { path: '/what-is-my-ip', updated: '2026-12-21' },
+    { path: '/what-is-my-screen-resolution', updated: '2026-12-21' },
+    { path: '/bufferbloat', updated: '2026-12-21' },
+    { path: '/glossary', updated: '2026-12-21' },
+    { path: '/faq', updated: '2026-12-21' },
+    { path: '/about', updated: '2026-12-21' },
+    { path: '/privacy', updated: '2026-12-21' },
+    { path: '/terms', updated: '2026-11-28' },
+];
 
 export default function sitemap(): MetadataRoute.Sitemap {
-    return [
-        {
-            url: SITE_URL,
-            lastModified: LAST_MODIFIED,
-            changeFrequency: 'daily',
-            priority: 1.0,
-        },
-        {
-            url: `${SITE_URL}/what-is-my-browser`,
-            lastModified: LAST_MODIFIED,
-            changeFrequency: 'daily',
-            priority: 0.9,
-        },
-        {
-            url: `${SITE_URL}/what-is-my-ip`,
-            lastModified: LAST_MODIFIED,
-            changeFrequency: 'daily',
-            priority: 0.9,
-        },
-        {
-            url: `${SITE_URL}/what-is-my-screen-resolution`,
-            lastModified: LAST_MODIFIED,
-            changeFrequency: 'daily',
-            priority: 0.9,
-        },
-        {
-            url: `${SITE_URL}/bufferbloat`,
-            lastModified: LAST_MODIFIED,
-            changeFrequency: 'weekly',
-            priority: 0.9,
-        },
-        {
-            url: `${SITE_URL}/glossary`,
-            lastModified: LAST_MODIFIED,
-            changeFrequency: 'monthly',
-            priority: 0.8,
-        },
-        {
-            url: `${SITE_URL}/faq`,
-            lastModified: LAST_MODIFIED,
-            changeFrequency: 'weekly',
-            priority: 0.8,
-        },
-        {
-            url: `${SITE_URL}/privacy`,
-            lastModified: LAST_MODIFIED,
-            changeFrequency: 'monthly',
-            priority: 0.4,
-        },
-        {
-            url: `${SITE_URL}/terms`,
-            lastModified: LAST_MODIFIED,
-            changeFrequency: 'monthly',
-            priority: 0.4,
-        },
-    ];
+    return PAGES.map(({ path, updated }) => ({ url: `${SITE_URL}${path}`, lastModified: updated }));
 }
