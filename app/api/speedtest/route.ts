@@ -76,12 +76,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-    const rejected = rejectCrossSite(request);
-    if (rejected) return rejected;
-    if (Number(request.headers.get("content-length")) > MAX_UPLOAD_BYTES) {
-        return new Response("Payload too large", { status: 413, headers: NO_STORE_HEADERS });
-    }
-
+    // Read the whole body before refusing anything. On Vercel Edge, replying while an upload
+    // is still arriving can crash this request and the next one. Vercel caps the body size.
     let received = 0;
     try {
         const reader = request.body?.getReader();
@@ -90,14 +86,16 @@ export async function POST(request: Request) {
                 const { done, value } = await reader.read();
                 if (done) break;
                 received += value?.byteLength ?? 0;
-                if (received > MAX_UPLOAD_BYTES) {
-                    await reader.cancel();
-                    break;
-                }
             }
         }
     } catch {
         // Request cancelled cleanly by client timeout/abort
+    }
+
+    const rejected = rejectCrossSite(request);
+    if (rejected) return rejected;
+    if (received > MAX_UPLOAD_BYTES) {
+        return new Response("Payload too large", { status: 413, headers: NO_STORE_HEADERS });
     }
 
     return Response.json(
