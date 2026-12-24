@@ -7,6 +7,13 @@ export interface TestResult {
     uploadBloat: number; // ms median added latency while uploading
     jitter: number; // ms
     grade: BufferbloatGrade;
+    /**
+     * False when a transfer was still speeding up as its phase ended, so the line was
+     * probably never full. A good grade from such a run is not trustworthy.
+     */
+    saturated: boolean;
+    downloadStreams: number;
+    uploadStreams: number;
 }
 
 export type BufferbloatGrade = "A+" | "A" | "B" | "C" | "D" | "F";
@@ -38,11 +45,66 @@ export interface EngineSample {
 
 const DOWNLOAD_CHUNK_BYTES = 2 * 1024 * 1024; // 2 MB per stream request
 const UPLOAD_PAYLOAD_BYTES = 524288; // 512 KB per POST chunk (safe under serverless limits)
-const DOWNLOAD_MS = 5000;
-const UPLOAD_MS = 4500;
+const DOWNLOAD_MS = 6000;
+const UPLOAD_MS = 5000;
 const IDLE_MS = 1200;
-const RAMP_UP_MS = 1000; // Probes while a transfer is still speeding up are charted but not graded
+const RAMP_UP_MS = 1500; // Probes while streams are still being added are charted but not graded
 const IDLE_PROBES = 10;
+
+/**
+ * Each stream from the test server is limited on its own, so one stream cannot fill a
+ * fast line. Like Cloudflare's and Apple's tests, streams are added while throughput is
+ * still rising, until it levels off.
+ */
+const START_DOWNLOAD_STREAMS = 4;
+const MAX_DOWNLOAD_STREAMS = 16;
+const START_UPLOAD_STREAMS = 2;
+const MAX_UPLOAD_STREAMS = 8;
+const STREAM_STEP = 2;
+const CHECKPOINT_MS = 500;
+const STILL_RISING = 1.1; // 10% more throughput than the last checkpoint means the line is not full yet
+
+/** Adds streams while throughput keeps rising, and records whether it levelled off. */
+class StreamScaler {
+    private lastBytes = 0;
+    private lastMbps = 0;
+    private lastCheck: number;
+    private readonly risingChecks: boolean[] = [];
+
+    constructor(
+        private readonly start: number,
+        private readonly counter: { total: number },
+        private readonly addStream: () => void,
+        private readonly getStreams: () => number,
+        private readonly maxStreams: number
+    ) {
+        this.lastCheck = start;
+    }
+
+    tick(now: number): void {
+        if (now - this.lastCheck < CHECKPOINT_MS) return;
+        const mbps = ((this.counter.total - this.lastBytes) * 8) / ((now - this.lastCheck) / 1000) / 1_000_000;
+        const rising = mbps > this.lastMbps * STILL_RISING;
+        this.risingChecks.push(rising);
+        if (rising && this.getStreams() < this.maxStreams) {
+            for (let i = 0; i < STREAM_STEP; i++) this.addStream();
+        }
+        this.lastBytes = this.counter.total;
+        this.lastMbps = mbps;
+        this.lastCheck = now;
+    }
+
+    /**
+     * True once throughput stopped rising at some point after the start. The line counts as
+     * not full only if every checkpoint in the last second was still climbing: normal
+     * speed wobble must not throw away a good result.
+     */
+    levelledOff(): boolean {
+        const n = this.risingChecks.length;
+        if (n < 3) return false;
+        return !(this.risingChecks[n - 1] && this.risingChecks[n - 2]);
+    }
+}
 const PROBE_TIMEOUT_MS = 3000; // A probe this slow counts as severe queue delay
 const RETRY_DELAY_MS = 250; // Back off after a failed transfer instead of hammering the endpoint
 const MIN_PROBES_PER_PHASE = 2;
@@ -264,9 +326,11 @@ export class BufferbloatEngine {
             }
         };
 
-        const dlWorkers = [dlWorker(0), dlWorker(1), dlWorker(2)];
-        let dlScaledUp = false;
+        const dlWorkers: Promise<void>[] = [];
+        const addDlStream = () => dlWorkers.push(dlWorker(dlWorkers.length));
+        for (let i = 0; i < START_DOWNLOAD_STREAMS; i++) addDlStream();
         const dlStart = performance.now();
+        const dlScaler = new StreamScaler(dlStart, dlBytesCounter, addDlStream, () => dlWorkers.length, MAX_DOWNLOAD_STREAMS);
         let lastTick = dlStart;
         const dlSamplesMbps: number[] = [];
 
@@ -284,11 +348,7 @@ export class BufferbloatEngine {
                 dlSamplesMbps.push(latestDownloadMbps);
             }
 
-            // Ramp up stream count on high-throughput links to saturate WAN queues
-            if (!dlScaledUp && elapsed >= 700 && latestDownloadMbps >= 150) {
-                dlScaledUp = true;
-                dlWorkers.push(dlWorker(3), dlWorker(4), dlWorker(5));
-            }
+            dlScaler.tick(now);
 
             const probe = await this.measureRtt(dlCtrl.signal);
             if (probe !== null) {
@@ -345,9 +405,11 @@ export class BufferbloatEngine {
             }
         };
 
-        const ulWorkers = [ulWorker(0), ulWorker(1)];
-        let ulScaledUp = false;
+        const ulWorkers: Promise<void>[] = [];
+        const addUlStream = () => ulWorkers.push(ulWorker(ulWorkers.length));
+        for (let i = 0; i < START_UPLOAD_STREAMS; i++) addUlStream();
         const ulStart = performance.now();
+        const ulScaler = new StreamScaler(ulStart, ulBytesCounter, addUlStream, () => ulWorkers.length, MAX_UPLOAD_STREAMS);
         lastTick = ulStart;
         const ulSamplesMbps: number[] = [];
 
@@ -365,10 +427,7 @@ export class BufferbloatEngine {
                 ulSamplesMbps.push(latestUploadMbps);
             }
 
-            if (!ulScaledUp && elapsed >= 600 && latestUploadMbps >= 80) {
-                ulScaledUp = true;
-                ulWorkers.push(ulWorker(2), ulWorker(3));
-            }
+            ulScaler.tick(now);
 
             const probe = await this.measureRtt(ulCtrl.signal);
             if (probe !== null) {
@@ -437,6 +496,9 @@ export class BufferbloatEngine {
             uploadBloat,
             jitter: avgJitter,
             grade: gradeForDelay(bloatIncrease),
+            saturated: dlScaler.levelledOff() && ulScaler.levelledOff(),
+            downloadStreams: dlWorkers.length,
+            uploadStreams: ulWorkers.length,
         };
     }
 

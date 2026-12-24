@@ -358,6 +358,15 @@ export function assessWebRtcLeak(
  */
 export async function measureIdleLatency(samples = 5, timeoutMs = 3000): Promise<number | null> {
     if (typeof window === "undefined") return null;
+    // Requests made while the page is still loading wait behind its own files, which
+    // inflated the result (up to 706 ms), so measure once loading has finished
+    if (document.readyState !== "complete") {
+        await new Promise<void>((resolve) => {
+            window.addEventListener("load", () => resolve(), { once: true });
+            setTimeout(resolve, 5000);
+        });
+    }
+    await new Promise((r) => setTimeout(r, 300));
     const deadline = performance.now() + timeoutMs;
     const times: number[] = [];
     for (let i = 0; i <= samples && performance.now() < deadline; i++) {

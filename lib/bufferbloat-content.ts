@@ -31,6 +31,10 @@ export const BUFFERBLOAT_HOWTO_STEPS: BufferbloatStepItem[] = [
 
 export const BUFFERBLOAT_FAQS: DiagnosticFaqItem[] = [
     {
+        q: "Why does my bufferbloat result change between runs or browsers?",
+        a: "A browser test only finds bufferbloat if it fills your line. On some runs the test cannot reach your full plan speed, and then no delay builds up and the grade looks too good: compare the measured speed with your plan. Browsers also handle many downloads at once in their own ways, which can add a little delay inside the browser itself. For the most reliable result, close other tabs and downloads, run the test two or three times, and trust the run where the speed is closest to your plan.",
+    },
+    {
         q: "What exactly is bufferbloat?",
         a: "Bufferbloat is excess latency and ping jitter caused by oversized packet queues inside your router or ISP modem. When large downloads or uploads max out your bandwidth, tiny real-time packets wait behind bulky transfers instead of moving right away, causing sudden lag spikes in games and stuttering video calls.",
     },

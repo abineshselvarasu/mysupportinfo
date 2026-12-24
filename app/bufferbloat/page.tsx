@@ -127,8 +127,13 @@ export default function BufferbloatPage() {
 
     const hasData = metricsHistory.length > 0;
 
+    // No delay can build up on a line that never filled, so a good grade from such a run means nothing.
+    // A bad grade still stands: the delay was seen even without a full line.
+    const unreliable = result !== null && !result.saturated && ["A+", "A", "B"].includes(result.grade);
+    const shownGrade = unreliable ? undefined : result?.grade;
+
     // Plain-English real-app suitability translation
-    const appImpacts = result
+    const appImpacts = result && !unreliable
         ? [
               {
                   app: "Video Calls (Zoom / Teams)",
@@ -145,6 +150,12 @@ export default function BufferbloatPage() {
                   ok: result.latency <= 40,
                   status: result.latency <= 40 ? "Crisp voice" : "Robotic audio risk",
               },
+          ]
+        : unreliable
+        ? [
+              { app: "Video Calls (Zoom / Teams)", ok: null, status: "Run the test again" },
+              { app: "Gaming (Valorant / LoL / CS2)", ok: null, status: "Run the test again" },
+              { app: "Voice Chat (Discord)", ok: null, status: "Run the test again" },
           ]
         : [
               { app: "Video Calls (Zoom / Teams)", ok: null, status: "Run test to verify" },
@@ -292,13 +303,15 @@ export default function BufferbloatPage() {
                             </div>
 
                             <div className="flex items-center gap-4">
-                                <div className={`size-16 rounded-2xl border flex items-center justify-center text-3xl font-mono font-extrabold flex-shrink-0 ${gradeBadgeClasses(result?.grade)}`}>
-                                    {result?.grade || "?"}
+                                <div className={`size-16 rounded-2xl border flex items-center justify-center text-3xl font-mono font-extrabold flex-shrink-0 ${gradeBadgeClasses(shownGrade)}`}>
+                                    {shownGrade || "?"}
                                 </div>
                                 <div>
-                                    <h2 className="text-lg font-bold text-ink">{gradeLabel(result?.grade)}</h2>
+                                    <h2 className="text-lg font-bold text-ink">{unreliable ? "Result Not Reliable" : gradeLabel(shownGrade)}</h2>
                                     <p className="text-xs text-muted mt-0.5 leading-relaxed">
-                                        {result
+                                        {result && unreliable
+                                            ? `Your connection never filled up (download reached ${result.download} Mbps, upload ${result.upload} Mbps), so no delay could build up and a good grade can't be trusted. Pause other downloads and run the test again.`
+                                            : result
                                             ? result.uploadBloat > result.downloadBloat + 15 && result.uploadBloat > 30
                                                 ? `Ping typically rose ${result.uploadBloat} ms while uploading, the worse direction.`
                                                 : result.downloadBloat > result.uploadBloat + 15 && result.downloadBloat > 30
@@ -308,6 +321,12 @@ export default function BufferbloatPage() {
                                     </p>
                                 </div>
                             </div>
+
+                            {result && !unreliable && ["A+", "A", "B"].includes(result.grade) && (
+                                <p className="text-xs text-muted leading-relaxed border-l-2 border-line-strong pl-3">
+                                    Measured at {result.download} Mbps down and {result.upload} Mbps up. If your plan is much faster, the test could not fill your line, so the grade may look better than it is. Run it again to confirm.
+                                </p>
+                            )}
 
                             {/* Idle Ping vs Download Bloat vs Upload Bloat Breakdown */}
                             <div className="grid grid-cols-3 divide-x divide-line border border-line rounded-xl bg-well/40 text-center py-2.5">
@@ -402,7 +421,7 @@ export default function BufferbloatPage() {
                                 <div
                                     key={item.grade}
                                     className={`px-4 py-3.5 flex items-start gap-3.5 ${
-                                        result?.grade === item.grade ? "bg-well/70" : ""
+                                        shownGrade === item.grade ? "bg-well/70" : ""
                                     }`}
                                 >
                                     <span className={`size-8 rounded-lg border text-sm font-mono font-bold flex items-center justify-center flex-shrink-0 ${gradeBadgeClasses(item.grade)}`}>

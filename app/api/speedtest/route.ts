@@ -1,17 +1,20 @@
 // Edge runs this close to each visitor. A single fixed region would inflate ping for everyone far from it.
 export const runtime = "edge";
 
-const CHUNK_SIZE = 65536; // 64 KB, the most getRandomValues fills in one call
+const CHUNK_SIZE = 65536; // 64 KB per enqueue
+const POOL_SIZE = 4 * 1024 * 1024;
 
 /**
- * Fresh random bytes for every chunk. Repeated data was compressed by the hosting CDN
- * (2 MB sent as 66 KB), so the download test neither measured real speed nor filled the line.
+ * One block of random bytes per server instance, filled once (getRandomValues takes at
+ * most 64 KB per call). Making fresh random data for every chunk cost CPU and slowed each
+ * stream. Compression is switched off with Content-Encoding: identity, so reusing the
+ * block is safe; random content also stops any proxy from shrinking it.
  */
-function randomChunk(size: number): Uint8Array {
-    const chunk = new Uint8Array(size);
-    crypto.getRandomValues(chunk);
-    return chunk;
-}
+const RANDOM_POOL = (() => {
+    const pool = new Uint8Array(POOL_SIZE);
+    for (let i = 0; i < POOL_SIZE; i += CHUNK_SIZE) crypto.getRandomValues(pool.subarray(i, i + CHUNK_SIZE));
+    return pool;
+})();
 
 const NO_STORE_HEADERS = {
     "Cache-Control": "no-store, no-cache, must-revalidate, no-transform",
@@ -53,15 +56,19 @@ export async function GET(request: Request) {
         : 1024 * 1024;
 
     let sent = 0;
+    // Each response starts at a random point in the block, so parallel streams differ
+    let offset = Math.floor(Math.random() * (POOL_SIZE / CHUNK_SIZE)) * CHUNK_SIZE;
     const stream = new ReadableStream<Uint8Array>({
         pull(controller) {
             if (sent >= totalBytes) {
                 controller.close();
                 return;
             }
-            const slice = randomChunk(Math.min(CHUNK_SIZE, totalBytes - sent));
-            sent += slice.byteLength;
-            controller.enqueue(slice);
+            const size = Math.min(CHUNK_SIZE, totalBytes - sent);
+            // A copy, because the stream may hand the buffer on and the pool must stay intact
+            controller.enqueue(RANDOM_POOL.slice(offset, offset + size));
+            sent += size;
+            offset = (offset + CHUNK_SIZE) % POOL_SIZE;
         },
     });
 
