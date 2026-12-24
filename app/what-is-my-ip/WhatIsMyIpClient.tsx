@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ShieldCheck, ShieldAlert, Copy, Check, ChevronRight, ArrowRight } from "lucide-react";
 import DiagnosticFaqSection, { type DiagnosticFaqItem } from "@/components/ui/DiagnosticFaqSection";
 import ResponsiveReferenceTable, { type ReferenceTableRow } from "@/components/ui/ResponsiveReferenceTable";
-import { assessWebRtcLeak, collectWebRtcAddresses, fetchNetworkDiagnostics, type NetworkDiagnostics } from "@/lib/network-detect";
+import { assessWebRtcLeak, collectWebRtcAddresses, fetchNetworkDiagnostics, VPN_STATUS, type NetworkDiagnostics } from "@/lib/network-detect";
 import { copyToClipboard } from "@/lib/clipboard";
 
 const IP_RANGE_ROWS: ReferenceTableRow[] = [
@@ -179,14 +179,14 @@ export default function WhatIsMyIpClient({ faqs }: { faqs: DiagnosticFaqItem[] }
                         <div className="p-5 space-y-1">
                             <span className="text-xs font-semibold text-muted block">Network Classification</span>
                             <div className="font-semibold text-xs inline-flex items-center gap-1.5 text-ink">
-                                {ipData?.vpnDetected ? (
+                                {ipData && ipData.vpnStatus !== VPN_STATUS.none ? (
                                     <ShieldAlert size={14} className="text-amber-500" aria-hidden="true" />
                                 ) : (
                                     <ShieldCheck size={14} className="text-secondary-ink" aria-hidden="true" />
                                 )}
-                                <span>{loading ? "Checking…" : ipData?.vpnDetected ? "VPN / Datacenter Range" : "Residential / Direct ISP"}</span>
+                                <span>{loading ? "Checking…" : ipData?.vpnStatus}</span>
                             </div>
-                            <span className="text-2xs text-muted block">ASN organization check</span>
+                            <span className="text-2xs text-muted block">Provider, ASN and time zone check</span>
                         </div>
                     </div>
                 </section>

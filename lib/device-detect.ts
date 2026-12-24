@@ -386,3 +386,71 @@ export async function detectBrowserInfo(uaArg?: string): Promise<BrowserDetectio
 
     return { browserName, browserVersion, engine };
 }
+
+/**
+ * Screen size in real hardware pixels, plus the scaled size the operating system gives
+ * apps. Browsers report the scaled size, so a 1920 × 1080 laptop at 125% scaling shows
+ * 1536 × 864 unless it is multiplied back by the pixel ratio. Browser zoom also changes
+ * the pixel ratio, so values are exact only at 100% zoom.
+ */
+export function getScreenResolution(): {
+    width: number;
+    height: number;
+    scaledWidth: number;
+    scaledHeight: number;
+    scalePercent: number;
+} {
+    const dpr = window.devicePixelRatio || 1;
+    return {
+        width: Math.round(window.screen.width * dpr),
+        height: Math.round(window.screen.height * dpr),
+        scaledWidth: window.screen.width,
+        scaledHeight: window.screen.height,
+        scalePercent: Math.round(dpr * 100),
+    };
+}
+
+interface NetworkInformationLike {
+    type?: string;
+    effectiveType?: string;
+    downlink?: number;
+    rtt?: number;
+}
+
+const CONNECTION_TYPES: Record<string, string> = {
+    wifi: "Wi-Fi",
+    ethernet: "Ethernet",
+    cellular: "Mobile data",
+    bluetooth: "Bluetooth",
+    wimax: "WiMAX",
+};
+
+const QUALITY_CLASSES: Record<string, string> = {
+    "4g": "Fast",
+    "3g": "Moderate",
+    "2g": "Slow",
+    "slow-2g": "Very slow",
+};
+
+/**
+ * Describes the Network Information API honestly. effectiveType is a speed class
+ * ("4g" means fast), not the network technology, so a fibre line also reports "4g".
+ * Chrome caps downlink at 10 Mbps and rounds it, so it cannot show faster speeds.
+ */
+export function describeConnectionEstimate(): { connectionType: string; connectionSpeed: string } {
+    const conn = (typeof navigator !== "undefined"
+        ? (navigator as Navigator & { connection?: NetworkInformationLike }).connection
+        : undefined);
+    if (!conn?.effectiveType) return { connectionType: "N/A", connectionSpeed: "N/A" };
+
+    const quality = QUALITY_CLASSES[conn.effectiveType] ?? conn.effectiveType;
+    const medium = conn.type ? CONNECTION_TYPES[conn.type] : undefined;
+    const downlink = conn.downlink;
+    const speed =
+        typeof downlink === "number" && downlink > 0
+            ? downlink >= 10
+                ? "10+ Mbps (browser limit)"
+                : `~${downlink} Mbps`
+            : "N/A";
+    return { connectionType: medium ? `${quality} · ${medium}` : quality, connectionSpeed: speed };
+}

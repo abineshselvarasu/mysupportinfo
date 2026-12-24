@@ -29,6 +29,8 @@ export interface SharedReportData {
     location: string;
     countryCode?: string;
     vpnDetected?: boolean;
+    vpnStatus?: string;
+    scaledResolution?: string;
     latency?: string;
     connectionType?: string;
     connectionSpeed?: string;
@@ -119,6 +121,8 @@ export function encodeReport(
         country?: string;
         countryCode?: string;
         vpnDetected?: boolean;
+        vpnStatus?: string;
+        scaledResolution?: string;
         latency?: string;
         connectionType?: string;
         connectionSpeed?: string;
@@ -162,6 +166,8 @@ export function encodeReport(
         location: maskSensitive ? MASKED_PLACEHOLDER : loc || "Unknown",
         countryCode: maskSensitive ? "" : stats.countryCode || "",
         vpnDetected: maskSensitive ? false : Boolean(stats.vpnDetected),
+        vpnStatus: maskSensitive ? MASKED_PLACEHOLDER : stats.vpnStatus || "",
+        scaledResolution: stats.scaledResolution || "",
         latency: stats.latency || "N/A",
         connectionType: stats.connectionType || "N/A",
         connectionSpeed: stats.connectionSpeed || "N/A",
@@ -216,7 +222,7 @@ export function decodeReport(encoded: string): SharedReportData | null {
         if (typeof report.timestamp !== "number" || !Number.isFinite(new Date(report.timestamp).getTime())) {
             report.timestamp = Date.now();
         }
-        for (const key of ["webrtcLeak", "latency", "countryCode"]) {
+        for (const key of ["webrtcLeak", "latency", "countryCode", "vpnStatus", "scaledResolution"]) {
             if (key in report && typeof report[key] !== "string") delete report[key];
         }
         return report as unknown as SharedReportData;

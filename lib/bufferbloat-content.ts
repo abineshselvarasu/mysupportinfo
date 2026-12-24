@@ -19,8 +19,8 @@ export const BUFFERBLOAT_HOWTO_STEPS: BufferbloatStepItem[] = [
     },
     {
         position: 3,
-        name: "Check your A–F grade and bloat delta",
-        text: "Review your Bufferbloat Grade (A to F). Adding more than +30 ms under load (Grade C, D, or F) points to router buffer queueing.",
+        name: "Check your A+ to F grade and added delay",
+        text: "Review your Bufferbloat Grade (A+ to F). Adding more than +60 ms under load (Grade C, D or F) points to router buffer queueing.",
     },
     {
         position: 4,

@@ -47,7 +47,7 @@ export const HOME_APP_SCHEMA = {
         "Option to hide the IP address and location in reports",
         "Browser, operating system, screen and hardware details",
         "Public IPv4 and IPv6 address, internet provider and WebRTC leak check",
-        "Bufferbloat test with a grade from A to F",
+        "Bufferbloat test with a grade from A+ to F",
     ],
     publisher: { "@id": ORGANIZATION_ID },
 };

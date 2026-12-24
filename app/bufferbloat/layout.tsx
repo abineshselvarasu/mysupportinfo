@@ -4,7 +4,7 @@ import { buildToolJsonLd } from "@/lib/seo-schema";
 
 const TITLE = "Bufferbloat Test – Loaded Latency & Lag Fix";
 const DESCRIPTION =
-  "Run a free bufferbloat test to measure unloaded vs loaded ping and jitter. Get an A–F router grade and fix Valorant/LoL lag spikes or Zoom freezes.";
+  "Run a free bufferbloat test to measure unloaded vs loaded ping and jitter. Get an A+ to F router grade and fix Valorant/LoL lag spikes or Zoom freezes.";
 
 export const metadata = buildPageMetadata({
     title: TITLE,
@@ -17,13 +17,13 @@ export default function BufferbloatLayout({ children }: { children: React.ReactN
   const toolSchemas = buildToolJsonLd({
     name: "MySupportInfo Bufferbloat Test",
     description:
-      "Free online bufferbloat test and loaded latency diagnostic tool. Measures idle ping, download bloat, upload bloat, and packet jitter to grade router queue management from A to F.",
+      "Free online bufferbloat test and loaded latency diagnostic tool. Measures idle ping, download bloat, upload bloat, and packet jitter to grade router queue management from A+ to F.",
     path: "/bufferbloat",
     breadcrumbLabel: "Bufferbloat Test",
     featureList: [
       "Real-time download and upload saturation testing",
       "Unloaded baseline ping vs loaded latency comparison",
-      "Bufferbloat score and A to F router grading",
+      "Bufferbloat score and A+ to F router grading",
       "Live interactive bandwidth and latency telemetry charts",
       "Gaming lag diagnostics (Valorant, League of Legends, CS2) and SQM/CAKE/QoS router guide",
       "Zero data logging, 100% browser-based execution",

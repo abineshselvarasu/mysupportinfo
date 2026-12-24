@@ -25,15 +25,18 @@ Browsers limit what a website can see. RAM, for example, is a rounded value and 
 
 - Measures idle latency, then latency while downloading and uploading
 - Shows a live bandwidth and latency chart
-- Grades the 90th percentile latency increase:
+- Grades the median latency increase in the worse direction, on the scale most bufferbloat tests share:
 
 | Grade | Added latency |
 | :---- | :------------ |
-| A | 5 ms or less |
-| B | 6–30 ms |
-| C | 31–60 ms |
-| D | 61–100 ms |
-| F | Over 100 ms |
+| A+ | 5 ms or less |
+| A | 6–30 ms |
+| B | 31–60 ms |
+| C | 61–200 ms |
+| D | 201–400 ms |
+| F | Over 400 ms |
+
+Probes are timed with the browser's Resource Timing data on a separate connection, so the test's own traffic inside the browser does not count as delay. Download data is random so the CDN cannot compress it.
 
 ## Privacy
 

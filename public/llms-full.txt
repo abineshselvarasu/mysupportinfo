@@ -31,10 +31,11 @@ MySupportInfo is engineered as a **browser-based web application** built with Ne
 * **Public IPv4 & IPv6:** Looked up from the browser through ipapi.co (fallbacks: ipwho.is, ipify.org). MySupportInfo does not store the result. Supports dual-stack networks.
 * **ISP & ASN Lookup:** Autonomous System Number (ASN) and carrier network name derived from IP routing registries.
 * **WebRTC Leak Test:** Creates local `RTCPeerConnection` instances with public STUN servers and compares the addresses found with the public IP websites already see, warning only when they differ.
-* **Network Connection Type & Speed:** Reads effective connection generation (4G/3G) and estimated downlink bandwidth from `navigator.connection` (Network Information API).
+* **Connection Estimate:** The browser's rough speed class and downlink estimate from `navigator.connection` (Chromium only). "4g" is a speed class, not the network technology, and downlink is capped at 10 Mbps, so the Bufferbloat Test is used for real speed.
+* **Idle Ping:** Median of five small requests to the nearest edge server, timed with the browser's Resource Timing data.
 
 ### Hardware & Display Specifications
-* **Physical Screen Resolution:** Real monitor pixel dimensions (`window.screen.width` × `window.screen.height`).
+* **Screen Resolution:** Real hardware pixels (`window.screen` size × `devicePixelRatio`), plus the scaled size apps use. Exact at 100% browser zoom.
 * **Active CSS Viewport:** Exact dimensions of the browser rendering window (`window.innerWidth` × `window.innerHeight`).
 * **Device Pixel Ratio (DPR):** High-DPI / Retina display scaling ratio (`window.devicePixelRatio`).
 * **Color Depth:** Display bit depth (e.g., 24-bit standard or 30-bit HDR).
@@ -48,11 +49,13 @@ Measures internet connection lag, gaming desync/ping spikes (e.g., Valorant, Lea
 1. **Unloaded Baseline Latency:** Measures idle ping when the network is quiet.
 2. **Download Latency Under Load:** Streams concurrent multi-threaded downloads while continuously measuring round-trip time (RTT) spikes.
 3. **Upload Latency Under Load:** Performs multi-threaded HTTP POST bursts while tracking latency inflation.
-4. **Scoring:** Assigns an official Bufferbloat Grade (A to F) based on unloaded vs loaded latency delta:
-   - **Grade A (+0–5 ms spike):** Ideal for competitive gaming, Discord, and 4K conferencing.
-   - **Grade B (+6–30 ms spike):** Minimal buffering delay during heavy transfers.
-   - **Grade C (+31–60 ms spike):** Moderate queue buildup under sustained load.
-   - **Grade D / F (+61–100 ms / +100+ ms spike):** Noticeable to severe packet queueing causing voice cutouts, video freezes, and gaming lag.
+4. **Scoring:** Assigns a Bufferbloat Grade (A+ to F) from the median added latency in the worse direction, on the same scale other bufferbloat tests use:
+   - **A+ (up to +5 ms):** No bufferbloat.
+   - **A (+6–30 ms):** Very little; unlikely to be noticed.
+   - **B (+31–60 ms):** Some; fast games may wobble during transfers.
+   - **C (+61–200 ms):** Noticeable; calls lag and games stutter while the line is busy.
+   - **D (+201–400 ms):** Bad; calls freeze during big transfers.
+   - **F (over +400 ms):** Severe; live apps are close to unusable while the line is busy.
 5. **Remediation:** Enable Smart Queue Management (SQM: CAKE or FQ-CoDel) on OpenWrt, UniFi, pfSense, OPNsense, or AsusWRT-Merlin, or set QoS bandwidth caps at 90–95% of plan speed.
 
 ---

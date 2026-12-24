@@ -10,7 +10,7 @@ MySupportInfo (also written My Support Info) is a free, browser-based device dia
 - [What Is My Browser](https://www.mysupportinfo.com/what-is-my-browser): Detects browser engine, exact major and minor version, user agent string, JavaScript status, cookie persistence, and client hints.
 - [What Is My IP Address](https://www.mysupportinfo.com/what-is-my-ip): Dual-stack IPv4 and IPv6 detection, ISP organization name, autonomous system (ASN), approximate geolocation, and WebRTC privacy leak audits.
 - [What Is My Screen Resolution](https://www.mysupportinfo.com/what-is-my-screen-resolution): Physical monitor resolution, active CSS viewport dimensions, device pixel ratio (DPR), color depth, and screen orientation.
-- [Bufferbloat Latency Test](https://www.mysupportinfo.com/bufferbloat): Measures network latency and jitter under heavy loaded download and upload conditions, issuing an official letter grade from A to F.
+- [Bufferbloat Latency Test](https://www.mysupportinfo.com/bufferbloat): Measures network latency and jitter under heavy loaded download and upload conditions, issuing an official letter grade from A+ to F.
 
 ## Documentation and Help
 - [About MySupportInfo](https://www.mysupportinfo.com/about): What the site does, who runs it, and how to get in touch.

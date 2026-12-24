@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ChevronRight, ArrowRight } from "lucide-react";
 import DiagnosticFaqSection, { type DiagnosticFaqItem } from "@/components/ui/DiagnosticFaqSection";
 import ResponsiveReferenceTable from "@/components/ui/ResponsiveReferenceTable";
-import { formatDPR, getScreenOrientation } from "@/lib/device-detect";
+import { formatDPR, getScreenOrientation, getScreenResolution } from "@/lib/device-detect";
 
 const RESPONSIVE_BREAKPOINTS = [
     { token: "XS (Mobile)", widthRange: "< 640 px", typicalDevice: "Portrait smartphones (360–430 CSS px)" },
@@ -18,7 +18,9 @@ const RESPONSIVE_BREAKPOINTS = [
 
 export default function WhatIsMyScreenResolutionClient({ faqs }: { faqs: DiagnosticFaqItem[] }) {
     const [mounted, setMounted] = useState(false);
+    // Real hardware pixels; browsers report the scaled size, which is multiplied back by the pixel ratio
     const [screenRes, setScreenRes] = useState({ width: 0, height: 0 });
+    const [scaledRes, setScaledRes] = useState({ width: 0, height: 0, percent: 100 });
     const [viewport, setViewport] = useState({ width: 0, height: 0 });
     const [dprLabel, setDprLabel] = useState<string | null>(null);
     const [dprNum, setDprNum] = useState<number | null>(null);
@@ -29,7 +31,9 @@ export default function WhatIsMyScreenResolutionClient({ faqs }: { faqs: Diagnos
         const updateMetrics = () => {
             if (typeof window === "undefined") return;
             const rawDpr = window.devicePixelRatio || 1;
-            setScreenRes({ width: window.screen.width, height: window.screen.height });
+            const res = getScreenResolution();
+            setScreenRes({ width: res.width, height: res.height });
+            setScaledRes({ width: res.scaledWidth, height: res.scaledHeight, percent: res.scalePercent });
             setViewport({ width: window.innerWidth, height: window.innerHeight });
             setDprLabel(formatDPR(rawDpr));
             setDprNum(rawDpr);
@@ -88,9 +92,9 @@ export default function WhatIsMyScreenResolutionClient({ faqs }: { faqs: Diagnos
             : "—";
 
     const widthRatioPct =
-        screenRes.width > 0 ? Math.min(100, Math.max(20, Math.round((viewport.width / screenRes.width) * 100))) : 75;
+        scaledRes.width > 0 ? Math.min(100, Math.max(20, Math.round((viewport.width / scaledRes.width) * 100))) : 75;
     const heightRatioPct =
-        screenRes.height > 0 ? Math.min(100, Math.max(20, Math.round((viewport.height / screenRes.height) * 100))) : 70;
+        scaledRes.height > 0 ? Math.min(100, Math.max(20, Math.round((viewport.height / scaledRes.height) * 100))) : 70;
 
     return (
         <div className="bg-canvas text-ink pb-20">
@@ -120,14 +124,31 @@ export default function WhatIsMyScreenResolutionClient({ faqs }: { faqs: Diagnos
                         <div className="md:col-span-7 divide-y divide-line">
                             <div className="p-6 space-y-1.5">
                                 <div className="flex items-center justify-between text-xs">
-                                    <span className="font-semibold text-muted">Full Monitor Area (Screen Resolution)</span>
+                                    <span className="font-semibold text-muted">Screen Resolution (Hardware Pixels)</span>
                                     <span className="text-muted">Aspect ratio <span className="font-mono font-semibold text-ink">{aspectLabel}</span></span>
                                 </div>
                                 <div className="text-3xl sm:text-4xl font-mono font-extrabold text-ink tabular-nums">
                                     {screenRes.width > 0 ? `${screenRes.width} × ${screenRes.height}` : "Measuring…"}
                                 </div>
                                 <p className="text-xs text-muted">
-                                    Logical display area reported by your operating system.
+                                    Your display&rsquo;s real resolution. Browser zoom changes it, so reset zoom to 100% (Ctrl+0, or Cmd+0 on a Mac) for exact numbers.
+                                </p>
+                            </div>
+
+                            <div className="p-6 space-y-1.5">
+                                <div className="flex items-center justify-between text-xs">
+                                    <span className="font-semibold text-muted">Scaled Resolution (What Apps Use)</span>
+                                    <span className="text-muted">
+                                        Scaling <span className="font-mono font-semibold text-ink">{mounted ? `${scaledRes.percent}%` : "—"}</span>
+                                    </span>
+                                </div>
+                                <div className="text-2xl sm:text-3xl font-mono font-extrabold text-ink tabular-nums">
+                                    {scaledRes.width > 0 ? `${scaledRes.width} × ${scaledRes.height}` : "Measuring…"}
+                                </div>
+                                <p className="text-xs text-muted">
+                                    {scaledRes.percent > 100
+                                        ? `Your system enlarges everything to ${scaledRes.percent}% so text stays readable, so apps and websites lay out at this smaller size.`
+                                        : "No scaling: apps and websites use every hardware pixel."}
                                 </p>
                             </div>
 
@@ -184,9 +205,9 @@ export default function WhatIsMyScreenResolutionClient({ faqs }: { faqs: Diagnos
                             <span className="text-2xs text-muted block">Screen orientation</span>
                         </div>
                         <div className="p-4 sm:p-5 space-y-1 bg-surface">
-                            <span className="text-xs text-muted font-medium block">Scaled Area</span>
+                            <span className="text-xs text-muted font-medium block">Screen Pixels</span>
                             <span className="font-mono font-bold text-base text-ink">{megapixelsLabel}</span>
-                            <span className="text-2xs text-muted block">Logical canvas</span>
+                            <span className="text-2xs text-muted block">Hardware pixels</span>
                         </div>
                     </div>
                 </section>

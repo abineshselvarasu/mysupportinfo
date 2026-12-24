@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Play, RotateCw, Activity, Waves, Upload, ChevronRight, ArrowRight, CheckCircle2, AlertTriangle, XCircle } from "lucide-react";
-import { BufferbloatEngine, SpeedTestError, TestResult } from "@/lib/bufferbloat-engine";
+import { BufferbloatEngine, GRADE_SCALE, SpeedTestError, TestResult } from "@/lib/bufferbloat-engine";
 import { ResultsCharts } from "@/components/bufferbloat/ResultsCharts";
 import DiagnosticFaqSection from "@/components/ui/DiagnosticFaqSection";
 import { BUFFERBLOAT_FAQS, BUFFERBLOAT_HOWTO_STEPS } from "@/lib/bufferbloat-content";
@@ -23,24 +23,41 @@ function getPhaseLabel(progress: number): string {
 }
 
 function gradeBadgeClasses(grade: string | undefined): string {
-    if (grade === "A" || grade === "B") return "bg-secondary-strong text-white border-secondary-strong";
+    if (grade === "A+" || grade === "A" || grade === "B") return "bg-secondary-strong text-white border-secondary-strong";
     if (grade === "C" || grade === "D") return "bg-primary text-foreground border-primary";
     if (grade === "F") return "bg-red-600 text-white border-red-600";
     return "bg-well text-muted border-line";
 }
 
 function gradeLabel(grade: string | undefined): string {
-    if (grade === "A") return "No Bufferbloat (Ideal)";
-    if (grade === "B") return "Minimal Bufferbloat (Good)";
-    if (grade === "C") return "Moderate Bufferbloat (Fair)";
-    if (grade === "D") return "Noticeable Bufferbloat (Poor)";
+    if (grade === "A+") return "No Bufferbloat (Excellent)";
+    if (grade === "A") return "Very Little Bufferbloat (Good)";
+    if (grade === "B") return "Some Bufferbloat (Fair)";
+    if (grade === "C") return "Noticeable Bufferbloat (Poor)";
+    if (grade === "D") return "Bad Bufferbloat (Very Poor)";
     if (grade === "F") return "Severe Bufferbloat (Critical)";
     return "Ready to Measure";
 }
 
+const GRADE_DESCRIPTIONS: Record<string, { label: string; desc: string }> = {
+    "A+": { label: "Excellent", desc: "No bufferbloat. Calls, games and browsing feel the same when the line is busy." },
+    A: { label: "Good", desc: "Very little added delay. You are unlikely to notice it." },
+    B: { label: "Fair", desc: "Fast-paced games may wobble while someone downloads or uploads." },
+    C: { label: "Poor", desc: "Calls lag and games stutter while the line is busy." },
+    D: { label: "Very poor", desc: "Calls freeze and pages hang during any big transfer." },
+    F: { label: "Critical", desc: "The connection is close to unusable for anything live while it is busy." },
+};
+
+// The same bands other bufferbloat tests use, so grades can be compared directly
+const GRADE_LEGEND = GRADE_SCALE.map((band, i) => {
+    const from = i === 0 ? 0 : GRADE_SCALE[i - 1].maxMs + 1;
+    const range = Number.isFinite(band.maxMs) ? `+${from}–${band.maxMs} ms` : `over +${from - 1} ms`;
+    return { grade: band.grade, label: `${GRADE_DESCRIPTIONS[band.grade].label} (${range})`, desc: GRADE_DESCRIPTIONS[band.grade].desc };
+});
+
 function bloatDeltaColor(ms: number): string {
     if (ms <= 30) return "text-secondary-ink";
-    if (ms <= 100) return "text-primary-ink";
+    if (ms <= 200) return "text-primary-ink";
     return "text-red-500";
 }
 
@@ -154,7 +171,7 @@ export default function BufferbloatPage() {
                         Bufferbloat Test
                     </h1>
                     <p className="text-fluid-lead text-muted leading-relaxed">
-                        Measure unloaded vs loaded ping and jitter in one click. Diagnose why Valorant, League of Legends, CS2, or Discord stutter during downloads—and get an A–F router grade to fix queue delay.
+                        Measure unloaded vs loaded ping and jitter in one click. Diagnose why Valorant, League of Legends, CS2, or Discord stutter during downloads—and get an A+ to F router grade to fix queue delay.
                     </p>
                 </div>
 
@@ -211,7 +228,7 @@ export default function BufferbloatPage() {
                             <div>
                                 <div className="inline-flex items-center gap-1 text-2xs font-semibold text-muted mb-1">
                                     <Activity size={12} className="text-secondary-ink" aria-hidden="true" />
-                                    <span>{result ? "Bloat Spike" : "Ping"}</span>
+                                    <span>{result ? "Added Delay" : "Ping"}</span>
                                 </div>
                                 <div className="text-lg sm:text-xl font-mono font-bold text-ink tabular-nums">
                                     {result ? `+${result.latency} ms` : runMetrics ? `${runMetrics.latency} ms` : "--"}
@@ -283,10 +300,10 @@ export default function BufferbloatPage() {
                                     <p className="text-xs text-muted mt-0.5 leading-relaxed">
                                         {result
                                             ? result.uploadBloat > result.downloadBloat + 15 && result.uploadBloat > 30
-                                                ? `Worst queue spike (+${result.uploadBloat} ms) occurred during upload load.`
+                                                ? `Ping typically rose ${result.uploadBloat} ms while uploading, the worse direction.`
                                                 : result.downloadBloat > result.uploadBloat + 15 && result.downloadBloat > 30
-                                                ? `Worst queue spike (+${result.downloadBloat} ms) occurred during download load.`
-                                                : `Latency added +${result.latency} ms over your ${result.idlePing} ms idle baseline.`
+                                                ? `Ping typically rose ${result.downloadBloat} ms while downloading, the worse direction.`
+                                                : `Ping typically rose ${result.latency} ms under load, from a ${result.idlePing} ms idle baseline.`
                                             : "Press Start Bufferbloat Test to check whether your router keeps video calls and gaming responsive."}
                                     </p>
                                 </div>
@@ -324,15 +341,15 @@ export default function BufferbloatPage() {
                                         role="progressbar"
                                         aria-valuenow={result.latency}
                                         aria-valuemin={0}
-                                        aria-valuemax={120}
+                                        aria-valuemax={400}
                                         aria-label="Bufferbloat latency increase"
                                         className="h-2 w-full bg-well rounded-full overflow-hidden"
                                     >
                                         <div
                                             className={`h-full transition-all duration-500 ${
-                                                result.latency <= 30 ? "bg-secondary" : result.latency <= 100 ? "bg-primary" : "bg-red-600"
+                                                result.latency <= 30 ? "bg-secondary" : result.latency <= 200 ? "bg-primary" : "bg-red-600"
                                             }`}
-                                            style={{ width: `${Math.min((result.latency / 120) * 100, 100)}%` }}
+                                            style={{ width: `${Math.min((result.latency / 400) * 100, 100)}%` }}
                                         />
                                     </div>
                                 </div>
@@ -348,7 +365,7 @@ export default function BufferbloatPage() {
                                         <span className="font-medium text-ink">{item.app}</span>
                                         <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
                                             {item.ok === true && <CheckCircle2 size={14} className="text-secondary-ink" aria-hidden="true" />}
-                                            {item.ok === false && (result && result.latency > 100 ? <XCircle size={14} className="text-red-500" aria-hidden="true" /> : <AlertTriangle size={14} className="text-primary-ink" aria-hidden="true" />)}
+                                            {item.ok === false && (result && result.latency > 200 ? <XCircle size={14} className="text-red-500" aria-hidden="true" /> : <AlertTriangle size={14} className="text-primary-ink" aria-hidden="true" />)}
                                             <span className={item.ok === null ? "text-muted font-normal" : ""}>{item.status}</span>
                                         </span>
                                     </div>
@@ -379,15 +396,9 @@ export default function BufferbloatPage() {
                 {/* Grade Scale & Router Fixes Ledger */}
                 <section aria-label="Grading scale and router fixes" className="grid grid-cols-1 lg:grid-cols-2 gap-8 pt-6 border-t border-line">
                     <div className="space-y-4">
-                        <h2 className="text-fluid-h2 font-bold text-ink">Understanding Your Grade (A–F)</h2>
+                        <h2 className="text-fluid-h2 font-bold text-ink">Understanding Your Grade (A+ to F)</h2>
                         <div className="bg-surface border border-line rounded-2xl divide-y divide-line overflow-hidden">
-                            {[
-                                { grade: "A", label: "Ideal (+0–5 ms)", desc: "Virtually zero queue delay. Competitive gaming and 4K calls remain steady during downloads." },
-                                { grade: "B", label: "Good (+6–30 ms)", desc: "Minimal buffering impact. Smooth for daily calls and streaming." },
-                                { grade: "C", label: "Fair (+31–60 ms)", desc: "Noticeable ping jumps when other devices download large files." },
-                                { grade: "D", label: "Poor (+61–100 ms)", desc: "Games stutter and call quality drops under heavy usage." },
-                                { grade: "F", label: "Critical (+100+ ms)", desc: "Severe router queue congestion whenever traffic peaks." },
-                            ].map((item) => (
+                            {GRADE_LEGEND.map((item) => (
                                 <div
                                     key={item.grade}
                                     className={`px-4 py-3.5 flex items-start gap-3.5 ${

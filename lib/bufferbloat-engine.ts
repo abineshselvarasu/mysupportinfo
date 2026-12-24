@@ -1,12 +1,31 @@
 export interface TestResult {
     download: number; // Mbps
     upload: number; // Mbps
-    latency: number; // ms overall bloat spike (p90 loaded delta)
-    idlePing: number; // ms unloaded baseline RTT
-    downloadBloat: number; // ms p90 delta during download load
-    uploadBloat: number; // ms p90 delta during upload load
+    latency: number; // ms added latency in the worse direction (median loaded minus idle)
+    idlePing: number; // ms median unloaded round trip
+    downloadBloat: number; // ms median added latency while downloading
+    uploadBloat: number; // ms median added latency while uploading
     jitter: number; // ms
-    grade: "A" | "B" | "C" | "D" | "F";
+    grade: BufferbloatGrade;
+}
+
+export type BufferbloatGrade = "A+" | "A" | "B" | "C" | "D" | "F";
+
+/**
+ * The scale most bufferbloat tests share (Waveform, PeakHour, BufferSpeed), so a
+ * grade here means the same as a grade there. Upper limit of added latency in ms.
+ */
+export const GRADE_SCALE: { grade: BufferbloatGrade; maxMs: number }[] = [
+    { grade: "A+", maxMs: 5 },
+    { grade: "A", maxMs: 30 },
+    { grade: "B", maxMs: 60 },
+    { grade: "C", maxMs: 200 },
+    { grade: "D", maxMs: 400 },
+    { grade: "F", maxMs: Infinity },
+];
+
+export function gradeForDelay(addedMs: number): BufferbloatGrade {
+    return GRADE_SCALE.find((band) => addedMs <= band.maxMs)!.grade;
 }
 
 export interface EngineSample {
@@ -19,9 +38,11 @@ export interface EngineSample {
 
 const DOWNLOAD_CHUNK_BYTES = 2 * 1024 * 1024; // 2 MB per stream request
 const UPLOAD_PAYLOAD_BYTES = 524288; // 512 KB per POST chunk (safe under serverless limits)
-const DOWNLOAD_MS = 3500;
-const UPLOAD_MS = 3000;
+const DOWNLOAD_MS = 5000;
+const UPLOAD_MS = 4500;
 const IDLE_MS = 1200;
+const RAMP_UP_MS = 1000; // Probes while a transfer is still speeding up are charted but not graded
+const IDLE_PROBES = 10;
 const PROBE_TIMEOUT_MS = 3000; // A probe this slow counts as severe queue delay
 const RETRY_DELAY_MS = 250; // Back off after a failed transfer instead of hammering the endpoint
 const MIN_PROBES_PER_PHASE = 2;
@@ -51,16 +72,10 @@ function median(values: number[]): number {
     return sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
 }
 
-function percentile(values: number[], p: number): number {
-    if (values.length === 0) return 0;
-    const sorted = [...values].sort((a, b) => a - b);
-    const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1));
-    return sorted[idx];
-}
-
+/** Typical added delay. The median ignores the odd slow probe, as other bufferbloat tests do. */
 function computeDeltaMs(rtts: number[], baseline: number): number {
     if (rtts.length === 0) return 0;
-    return Math.max(0, Math.round(percentile(rtts, 90) - baseline));
+    return Math.max(0, Math.round(median(rtts) - baseline));
 }
 
 export class BufferbloatEngine {
@@ -77,8 +92,39 @@ export class BufferbloatEngine {
         this.isRunning = false;
     }
 
+    /** Network timings for probe URLs, reported by the browser shortly after each response. */
+    private probeTimings = new Map<string, PerformanceResourceTiming>();
+    private observer: PerformanceObserver | null = null;
+
+    private watchProbeTimings(): void {
+        if (typeof PerformanceObserver === "undefined") return;
+        try {
+            this.observer = new PerformanceObserver((list) => {
+                for (const entry of list.getEntries()) {
+                    if (entry.name.includes("mode=ping")) this.probeTimings.set(entry.name, entry as PerformanceResourceTiming);
+                }
+            });
+            this.observer.observe({ type: "resource" });
+        } catch {
+            this.observer = null;
+        }
+    }
+
+    private stopWatchingProbeTimings(): void {
+        this.observer?.disconnect();
+        this.observer = null;
+        this.probeTimings.clear();
+    }
+
+    /**
+     * Times one small request. The browser's own network timing (request sent to first
+     * byte back) is used where available: a stopwatch in page code also counts the time
+     * the browser spends busy with the test's own transfers, which made results far worse
+     * than the connection really was.
+     */
     private async measureRtt(signal: AbortSignal): Promise<number | null> {
         const start = performance.now();
+        const url = new URL(`/api/speedtest?mode=ping&t=${start.toFixed(2)}`, location.href).href;
         const probeCtrl = new AbortController();
         let timedOut = false;
         const onAbort = () => probeCtrl.abort();
@@ -89,14 +135,18 @@ export class BufferbloatEngine {
             probeCtrl.abort();
         }, PROBE_TIMEOUT_MS);
         try {
-            const res = await fetch(`/api/speedtest?mode=ping&t=${start.toFixed(2)}`, {
+            // Without cookies the browser opens a separate connection, so probes do not wait behind test data
+            const res = await fetch(url, {
                 method: "GET",
                 cache: "no-store",
+                credentials: "omit",
                 signal: probeCtrl.signal,
             });
             if (!res.ok) return null;
             await res.text();
-            const rtt = performance.now() - start;
+            const stopwatch = performance.now() - start;
+            const network = await this.networkTime(url);
+            const rtt = network ?? stopwatch;
             return Number.isFinite(rtt) && rtt > 0 ? Math.max(1, Math.round(rtt)) : 1;
         } catch {
             return timedOut ? PROBE_TIMEOUT_MS : null;
@@ -106,6 +156,20 @@ export class BufferbloatEngine {
         }
     }
 
+    private async networkTime(url: string): Promise<number | null> {
+        if (!this.observer) return null;
+        for (let i = 0; i < 10; i++) {
+            const entry = this.probeTimings.get(url);
+            if (entry) {
+                this.probeTimings.delete(url);
+                const ms = entry.responseStart - entry.requestStart;
+                return entry.requestStart > 0 && ms > 0 ? ms : null;
+            }
+            await this.delay(10);
+        }
+        return null;
+    }
+
     /**
      * Runs the full test. Rejects with SpeedTestError when the server cannot be
      * reached, so a failed run is never presented as a perfect grade.
@@ -113,9 +177,11 @@ export class BufferbloatEngine {
     public async runTest(): Promise<TestResult> {
         if (this.isRunning) throw new Error("Test already running");
         this.isRunning = true;
+        this.watchProbeTimings();
         try {
             return await this.measure();
         } finally {
+            this.stopWatchingProbeTimings();
             this.isRunning = false;
         }
     }
@@ -125,6 +191,7 @@ export class BufferbloatEngine {
         const masterSignal = this.abortCtrl.signal;
 
         const allJitters: number[] = [];
+        // Graded probes only: those taken after each transfer has finished speeding up
         const dlLoadedRtts: number[] = [];
         const ulLoadedRtts: number[] = [];
         const idleRtts: number[] = [];
@@ -137,13 +204,14 @@ export class BufferbloatEngine {
             return diff;
         };
 
-        // 0. Measure unloaded baseline ping (5 samples after 1 warm-up)
-        for (let i = 0; i < 6; i++) {
+        // 0. Unloaded baseline, after one warm-up probe that opens the connection
+        for (let i = 0; i <= IDLE_PROBES; i++) {
             const rtt = await this.measureRtt(masterSignal);
             if (rtt !== null && i > 0) {
                 idleRtts.push(rtt);
                 recordJitter(rtt);
             }
+            await this.delay(60);
         }
         if (idleRtts.filter((rtt) => rtt < PROBE_TIMEOUT_MS).length < MIN_PROBES_PER_PHASE) {
             throw new SpeedTestError();
@@ -226,7 +294,7 @@ export class BufferbloatEngine {
             if (probe !== null) {
                 currentLatency = probe;
                 currentJitter = recordJitter(probe);
-                dlLoadedRtts.push(probe);
+                if (performance.now() - dlStart >= RAMP_UP_MS) dlLoadedRtts.push(probe);
             }
 
             const pct = Math.min(49, (elapsed / DOWNLOAD_MS) * 50);
@@ -306,7 +374,7 @@ export class BufferbloatEngine {
             if (probe !== null) {
                 currentLatency = probe;
                 currentJitter = recordJitter(probe);
-                ulLoadedRtts.push(probe);
+                if (performance.now() - ulStart >= RAMP_UP_MS) ulLoadedRtts.push(probe);
             }
 
             const pct = 50 + Math.min(29, (elapsed / UPLOAD_MS) * 30);
@@ -348,14 +416,13 @@ export class BufferbloatEngine {
 
         emit(100);
 
-        const basePool = postIdleRtts.length > 0 ? postIdleRtts : idleRtts;
-        const avgBase = basePool.length > 0 ? median(basePool) : initialBaseline;
+        // Idle probes from before and after the load, so one slow warm-up does not shift the baseline
+        const avgBase = median([...idleRtts, ...postIdleRtts]) || initialBaseline;
         const idlePing = Math.max(1, Math.round(avgBase));
         const downloadBloat = computeDeltaMs(dlLoadedRtts, avgBase);
         const uploadBloat = computeDeltaMs(ulLoadedRtts, avgBase);
-        const allLoadedRtts = [...dlLoadedRtts, ...ulLoadedRtts];
-        // Use 90th percentile of loaded probes so a single transient OS tick doesn't skew grade
-        const bloatIncrease = computeDeltaMs(allLoadedRtts, avgBase);
+        // Graded on the worse direction, as other bufferbloat tests do
+        const bloatIncrease = Math.max(downloadBloat, uploadBloat);
         const avgJitter =
             allJitters.length > 0
                 ? Math.max(1, Math.round(allJitters.reduce((a, b) => a + b, 0) / allJitters.length))
@@ -369,19 +436,11 @@ export class BufferbloatEngine {
             downloadBloat,
             uploadBloat,
             jitter: avgJitter,
-            grade: this.calculateGrade(bloatIncrease),
+            grade: gradeForDelay(bloatIncrease),
         };
     }
 
     private delay(ms: number) {
         return new Promise((resolve) => setTimeout(resolve, ms));
-    }
-
-    private calculateGrade(bloatIncrease: number): TestResult["grade"] {
-        if (bloatIncrease <= 5) return "A";
-        if (bloatIncrease <= 30) return "B";
-        if (bloatIncrease <= 60) return "C";
-        if (bloatIncrease <= 100) return "D";
-        return "F";
     }
 }

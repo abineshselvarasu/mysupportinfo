@@ -8,11 +8,11 @@ export const SITE_FAQS: DiagnosticFaqItem[] = [
     },
     {
         q: "How does the Bufferbloat Test work?",
-        a: "The test executes a multi-phase diagnostic: first it measures your idle round-trip ping, then saturates downstream bandwidth, then upstream bandwidth, and calculates how much latency climbed under load to award a grade from A to F.",
+        a: "The test executes a multi-phase diagnostic: first it measures your idle round-trip ping, then saturates downstream bandwidth, then upstream bandwidth, and calculates how much latency climbed under load to award a grade from A+ to F. The grade uses the typical (median) added delay in whichever direction was worse.",
     },
     {
         q: "What is a good bufferbloat score and how can I fix a poor grade?",
-        a: "An A grade (0–5 ms increase under load) is ideal for competitive gaming and smooth video calls. A Grade B (6–30 ms) is good for daily use. For C, D, or F grades, enable Smart Queue Management (SQM / CAKE / FQ-CoDel) on your router, cap QoS bandwidth slightly below max line speed, or switch from Wi-Fi to wired Ethernet.",
+        a: "A+ (up to 5 ms added under load) is ideal and A (up to 30 ms) is good for gaming and video calls. B (up to 60 ms) is fair for daily use. These are the same bands Waveform and other bufferbloat tests use. For C, D, or F grades, enable Smart Queue Management (SQM / CAKE / FQ-CoDel) on your router, cap QoS bandwidth slightly below max line speed, or switch from Wi-Fi to wired Ethernet.",
     },
     {
         q: "Do you store or log my IP address or personal data?",

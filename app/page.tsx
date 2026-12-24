@@ -39,8 +39,16 @@ import {
     formatDPR,
     formatDeviceMemory,
     getScreenOrientation,
+    describeConnectionEstimate,
+    getScreenResolution,
 } from "@/lib/device-detect";
-import { assessWebRtcLeak, collectWebRtcAddresses, fetchNetworkDiagnostics } from "@/lib/network-detect";
+import {
+    assessWebRtcLeak,
+    collectWebRtcAddresses,
+    fetchNetworkDiagnostics,
+    measureIdleLatency,
+    VPN_STATUS,
+} from "@/lib/network-detect";
 import { HOME_APP_SCHEMA } from "@/lib/seo-schema";
 import { SITE_URL } from "@/lib/site-config";
 
@@ -53,21 +61,6 @@ const MEASURING = "Measuring…";
 function readSharedReport(): SharedReportData | null {
     const encoded = getEncodedReport(window.location);
     return encoded ? decodeReport(encoded) : null;
-}
-
-/** Times one small request when the browser gives no latency estimate of its own. */
-async function measureLatency(timeoutMs = 3000): Promise<string> {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-    try {
-        const start = performance.now();
-        await fetch(`/favicon.svg?t=${Date.now()}`, { method: "HEAD", cache: "no-store", signal: ctrl.signal });
-        return `${Math.max(1, Math.round(performance.now() - start))} ms`;
-    } catch {
-        return "N/A";
-    } finally {
-        clearTimeout(timer);
-    }
 }
 
 /** Shows the sender's clock at the moment a shared report was created. */
@@ -95,7 +88,9 @@ interface SystemStats {
     country: string;
     countryCode: string;
     vpnDetected: boolean;
+    vpnStatus: string;
     resolution: string;
+    scaledResolution: string;
     windowSize: string;
     pixelRatio: string;
     colorDepth: string;
@@ -167,7 +162,7 @@ const HOME_FAQS: DiagnosticFaqItem[] = [
     },
     {
         q: "How can I test my network for gaming and video call lag?",
-        a: "Head to our Bufferbloat Test tool (/bufferbloat). It simulates real download and upload loads to measure whether your router buffers packets and spikes latency, assigning you an official Quality of Experience grade from A to F.",
+        a: "Head to our Bufferbloat Test tool (/bufferbloat). It simulates real download and upload loads to measure whether your router buffers packets and spikes latency, assigning you an official grade from A+ to F on the same scale other bufferbloat tests use.",
     },
 ];
 
@@ -267,7 +262,10 @@ export default function Home() {
                     country: decoded.location.split(",")[1]?.trim() || "",
                     countryCode: decoded.countryCode || "",
                     vpnDetected: Boolean(decoded.vpnDetected),
+                    // Reports made before vpnStatus existed only carry the yes/no flag
+                    vpnStatus: decoded.vpnStatus || (decoded.vpnDetected ? VPN_STATUS.provider : VPN_STATUS.none),
                     resolution: decoded.resolution,
+                    scaledResolution: decoded.scaledResolution || "",
                     windowSize: decoded.windowSize,
                     pixelRatio: decoded.pixelRatio,
                     colorDepth: decoded.colorDepth,
@@ -341,15 +339,15 @@ export default function Home() {
 
             // @ts-expect-error - Experimental Network Info API
             const conn = navigator.connection;
+            const screenRes = getScreenResolution();
             const touchPoints = navigator.maxTouchPoints;
             setStats({
                 browserName,
                 browserVersion,
                 osName,
                 language: navigator.language || "Unknown",
-                connectionType: conn?.effectiveType?.toUpperCase() || "N/A",
-                connectionSpeed: conn?.downlink ? `${conn.downlink} Mbps` : "N/A",
-                latency: conn?.rtt ? `${conn.rtt} ms` : MEASURING,
+                ...describeConnectionEstimate(),
+                latency: MEASURING,
                 ip: PENDING,
                 ipv6: PENDING,
                 ispName: PENDING,
@@ -357,7 +355,9 @@ export default function Home() {
                 country: "",
                 countryCode: "",
                 vpnDetected: false,
-                resolution: `${window.screen.width} × ${window.screen.height}`,
+                vpnStatus: PENDING,
+                resolution: `${screenRes.width} × ${screenRes.height}`,
+                scaledResolution: `${screenRes.scaledWidth} × ${screenRes.scaledHeight} at ${screenRes.scalePercent}% scaling`,
                 windowSize: `${window.innerWidth} × ${window.innerHeight}`,
                 pixelRatio: formatDPR(window.devicePixelRatio),
                 colorDepth: `${window.screen.colorDepth} bit`,
@@ -392,7 +392,10 @@ export default function Home() {
                     setWebrtcLoading(false);
                 }),
                 detectAdBlocker().then((adBlocker) => update({ adBlocker })),
-                conn?.rtt ? undefined : measureLatency().then((latency) => update({ latency })),
+                // Always measured: Chrome's own estimate is rounded to 25 ms and based on old traffic
+                measureIdleLatency().then((ms) =>
+                    update({ latency: ms ? `${ms} ms` : conn?.rtt ? `~${conn.rtt} ms (browser estimate)` : "N/A" })
+                ),
             ]);
             if (active) setProbesPending(false);
         };
@@ -413,7 +416,13 @@ export default function Home() {
                           ...prev,
                           windowSize: `${window.innerWidth} × ${window.innerHeight}`,
                           pixelRatio: formatDPR(window.devicePixelRatio),
-                          resolution: `${window.screen.width} × ${window.screen.height}`,
+                          ...(() => {
+                              const res = getScreenResolution();
+                              return {
+                                  resolution: `${res.width} × ${res.height}`,
+                                  scaledResolution: `${res.scaledWidth} × ${res.scaledHeight} at ${res.scalePercent}% scaling`,
+                              };
+                          })(),
                           colorDepth: `${window.screen.colorDepth} bit`,
                           orientation: getScreenOrientation(),
                       }
@@ -504,9 +513,7 @@ export default function Home() {
                     ? "[Masked for Privacy]"
                     : ipLoading
                     ? PENDING
-                    : stats.vpnDetected
-                    ? "VPN / Datacenter Range"
-                    : "Standard Home / Mobile ISP"
+                    : stats.vpnStatus
             ),
             "",
             format("Source:", SITE_URL),
@@ -700,6 +707,8 @@ export default function Home() {
                 : "warn"
             : "neutral";
 
+    // Brave randomizes CPU threads and memory and can hide the GPU name to stop fingerprinting
+    const isBrave = stats?.browserName === "Brave";
     const latencyStatus = loading ? "neutral" : getLatencyStatus(stats?.latency || "");
 
     const maskedDisplayText = (raw?: string) =>
@@ -841,8 +850,8 @@ export default function Home() {
                         : "Unavailable"
                     : `${stats?.latency} (${latencyStatus === "good" ? "Fast" : latencyStatus === "warn" ? "Moderate" : "Slow"})`
                 : stats?.latency,
-            simpleHelp: "How quickly data travels to a server and back. Under 50 ms feels snappy; test under load with Bufferbloat.",
-            technicalHelp: "HTTP HEAD round-trip benchmark or navigator.connection.rtt estimate.",
+            simpleHelp: "How quickly data travels to our nearest server and back while your connection is quiet. Under 50 ms feels snappy; use the Bufferbloat Test to see how it changes when the line is busy.",
+            technicalHelp: "Median of 5 HEAD round trips to the nearest edge server after a warm-up, timed with Resource Timing (requestStart to responseStart). Falls back to navigator.connection.rtt only if the measurement fails.",
             status: latencyStatus,
             statusLabel: latencyStatus === "good" ? "Snappy" : latencyStatus === "warn" ? "Moderate" : undefined,
         },
@@ -874,12 +883,14 @@ export default function Home() {
             value: loading
                 ? "…"
                 : stats?.connectionType === "N/A"
-                ? audienceMode === "simple"
-                    ? "Desktop / Wi-Fi (Mobile API only)"
-                    : "N/A (Desktop browser)"
+                ? "Not reported by this browser"
                 : `${stats?.connectionType} · ${stats?.connectionSpeed}`,
-            simpleHelp: "Only mobile Chrome reports cellular speeds here. Use the Bufferbloat Test for real desktop speed.",
-            technicalHelp: "navigator.connection effectiveType & downlink estimates; omitted on desktop Chromium/Firefox/Safari.",
+            simpleHelp:
+                "Your browser's rough guess at connection quality. It never shows more than 10 Mbps, even on fast fibre, so run the Bufferbloat Test for your real speed.",
+            technicalHelp:
+                "navigator.connection: effectiveType is a speed class (4g = fast), not the network technology; downlink is capped at 10 Mbps and rounded by Chromium. Firefox and Safari do not expose it.",
+            helpHref: "/bufferbloat",
+            helpLinkLabel: "Measure real speed",
         },
 
         // Browser & OS
@@ -992,8 +1003,12 @@ export default function Home() {
             copyText: loading
                 ? undefined
                 : `${stats?.resolution} (${stats?.colorDepth}, DPR ${stats?.pixelRatio})`,
-            simpleHelp: "Physical display resolution, color bit depth, and display scaling factor (DPR).",
-            technicalHelp: `window.screen (${stats?.resolution}), colorDepth (${stats?.colorDepth}), devicePixelRatio (${stats?.pixelRatio}).`,
+            simpleHelp: `Your screen's real resolution in hardware pixels.${
+                stats?.scaledResolution ? ` Apps and websites lay things out at ${stats.scaledResolution}.` : ""
+            } Browser zoom also changes this, so reset zoom to 100% (Ctrl+0, or Cmd+0 on a Mac) for exact numbers.`,
+            technicalHelp: `window.screen × devicePixelRatio = ${stats?.resolution}${
+                stats?.scaledResolution ? ` (logical ${stats.scaledResolution})` : ""
+            }, colorDepth ${stats?.colorDepth}. devicePixelRatio includes browser zoom.`,
         },
         {
             id: "viewport",
@@ -1020,11 +1035,16 @@ export default function Home() {
             value: loading ? "…" : `${stats?.cpuCores} CPU threads · ${stats?.ram}`,
             copyText: loading ? undefined : `${stats?.cpuCores} CPU threads · ${stats?.ram}`,
             simpleHelp:
-                "Browsers hide exact RAM for privacy and round down to coarse buckets (0.5, 1, 2, 4, or 8 GB). A 12 GB device normally reports ~8 GB—and privacy shields like Brave can lower it to ~4 GB.",
+                isBrave
+                    ? "Brave changes both numbers on purpose to stop tracking: it can report fewer CPU threads and less memory than you have. Check System Information on the device for the real values."
+                    : "Browsers hide exact RAM for privacy and round down to coarse buckets (0.5, 1, 2, 4, or 8 GB). A 12 GB device normally reports ~8 GB—and privacy shields like Brave can lower it to ~4 GB.",
             technicalHelp:
                 "navigator.hardwareConcurrency (logical threads) & W3C navigator.deviceMemory (power-of-2 bucket, typically capped at 8 GB; may be farbled/reduced to 4 GB by Brave Shields or privacy extensions). Unsupported on Firefox/Safari.",
             helpHref: "/glossary#device-memory",
             helpLinkLabel: "Why RAM looks lower",
+            ...(isBrave
+                ? { status: "warn" as const, statusLabel: "Brave may alter" }
+                : {}),
         },
         {
             id: "cpu_arch",
@@ -1088,8 +1108,11 @@ export default function Home() {
             technicalLabel: "WebGL Unmasked Renderer",
             value: loading ? "…" : stats?.webglVendor,
             copyText: loading ? undefined : stats?.webglVendor,
-            simpleHelp: "Identifies the graphics hardware accelerating smooth animations and video playback.",
-            technicalHelp: "Queried via WebGL WEBGL_debug_renderer_info extension.",
+            simpleHelp: isBrave
+                ? "Identifies the graphics hardware. Brave can hide or change this name to protect privacy, so check it in your system settings if it looks wrong."
+                : "Identifies the graphics hardware accelerating smooth animations and video playback.",
+            technicalHelp: "Queried via WebGL WEBGL_debug_renderer_info extension. Brave Shields and Firefox fingerprinting protection can return a generic renderer.",
+            ...(isBrave ? { status: "warn" as const, statusLabel: "Brave may alter" } : {}),
             isCode: true,
         },
         {
@@ -1162,13 +1185,19 @@ export default function Home() {
                 ? "Scanning…"
                 : isSharedMasked
                 ? maskedDisplayText()
+                : stats?.vpnStatus,
+            simpleHelp:
+                "Checks whether your connection looks like it goes through a VPN or a cloud server. It is a strong sign, not proof: some VPNs look like home connections.",
+            technicalHelp:
+                "Matches the ISP name and ASN against VPN services and hosting networks VPNs rent (M247, Datacamp, Leaseweb, AWS and others), then compares the IP location's time zone with the device's UTC offset.",
+            status: isSharedMasked || ipLoading ? "neutral" : stats?.vpnStatus === VPN_STATUS.none ? "neutral" : "warn",
+            statusLabel: isSharedMasked
+                ? "Masked"
                 : stats?.vpnDetected
-                ? "VPN / Datacenter Range"
-                : "Standard Home / Mobile ISP",
-            simpleHelp: "Indicates whether your IP belongs to a known VPN provider, proxy, or datacenter network.",
-            technicalHelp: "Evaluates ASN/ISP organization keywords for commercial VPN and cloud hosting ranges.",
-            status: isSharedMasked ? "neutral" : stats?.vpnDetected ? "warn" : "neutral",
-            statusLabel: isSharedMasked ? "Masked" : stats?.vpnDetected ? "VPN / Cloud" : undefined,
+                ? "VPN / Cloud"
+                : stats?.vpnStatus === VPN_STATUS.timezone
+                ? "Possible VPN"
+                : undefined,
         },
     ];
 

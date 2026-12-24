@@ -37,6 +37,8 @@ export interface ShareModalProps {
         country?: string;
         countryCode?: string;
         vpnDetected?: boolean;
+        vpnStatus?: string;
+        scaledResolution?: string;
         latency?: string;
         connectionType?: string;
         connectionSpeed?: string;

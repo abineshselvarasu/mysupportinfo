@@ -95,7 +95,7 @@ const GLOSSARY_GROUPS: GlossaryGroup[] = [
         title: "Display & Input",
         icon: Monitor,
         description:
-            "Screen values reflect CSS pixels scaled by your OS zoom factor, helping troubleshoot clipped layouts, blurry text, and multi-monitor scaling bugs.",
+            "Screen values show real hardware pixels alongside the scaled size apps use, helping troubleshoot clipped layouts, blurry text, and multi-monitor scaling bugs.",
         entries: [
             {
                 id: "resolution-dpr",
@@ -103,8 +103,8 @@ const GLOSSARY_GROUPS: GlossaryGroup[] = [
                 api: "window.screen & window.devicePixelRatio",
                 scope: "Local browser only",
                 summary:
-                    "Reads the OS-reported display dimensions, bits per pixel (typically 24-bit or 30-bit), and Retina/scaling ratio (DPR).",
-                note: "Changing browser zoom (e.g., 125%) changes DPR and viewport dimensions while physical resolution stays constant.",
+                    "Multiplies the scaled screen size browsers report by the pixel ratio (DPR) to show the real hardware resolution, so a 1920 × 1080 laptop at 125% scaling shows 1920 × 1080, not 1536 × 864. Also reads bits per pixel (typically 24-bit or 30-bit).",
+                note: "Browser zoom also changes DPR, so the hardware resolution is exact only at 100% zoom (Ctrl+0, or Cmd+0 on a Mac).",
             },
             {
                 id: "viewport",
@@ -154,7 +154,7 @@ const GLOSSARY_GROUPS: GlossaryGroup[] = [
                 api: "Multi-phase HTTP timing via /api/speedtest",
                 scope: "Local browser only",
                 summary:
-                    "Compares idle round-trip ping against latency under concurrent download and upload streams to grade router queueing delay from A to F.",
+                    "Compares idle round-trip ping against latency under concurrent download and upload streams to grade router queueing delay from A+ to F, using the median added delay in the worse direction.",
             },
         ],
     },
@@ -187,7 +187,7 @@ const GLOSSARY_GROUPS: GlossaryGroup[] = [
                 api: "DOM bait probe + ASN keyword check",
                 scope: "Local browser only",
                 summary:
-                    "Uses lightweight heuristics to flag active content blockers (which can hide widgets on support portals) and known datacenter/VPN ISP ranges.",
+                    "Uses lightweight heuristics to flag active content blockers (which can hide widgets on support portals), and VPNs: the provider name and ASN are matched against VPN services and the hosting networks they rent, and the IP location's time zone is compared with the device clock. These are strong signs, not proof.",
             },
         ],
     },

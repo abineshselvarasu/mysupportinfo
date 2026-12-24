@@ -35,6 +35,8 @@ export interface DiagnosticExportData {
     connectionSpeed?: string;
     webrtcLeak?: string;
     vpnDetected?: boolean;
+    vpnStatus?: string;
+    scaledResolution?: string;
     adBlocker?: string;
     cookiesEnabled?: boolean;
     doNotTrack?: string;
@@ -62,7 +64,8 @@ export function generateDiagnosticCSV(
         ["cookies", "Browser", "Cookies Enabled", data.cookiesEnabled === false ? "No" : "Yes"],
         ["os", "Operating System", "Platform / OS", data.osName || "Unknown"],
         ["clock", "Operating System", "Timezone", data.timezone || "Unknown"],
-        ["screen", "Display", "Screen Resolution", data.resolution || "Unknown"],
+        ["screen", "Display", "Screen Resolution (Hardware Pixels)", data.resolution || "Unknown"],
+        ["screen", "Display", "Scaled Resolution", data.scaledResolution || "Unknown"],
         ["viewport", "Display", "Viewport Size", data.windowSize || "Unknown"],
         ["screen", "Display", "Device Pixel Ratio (DPR)", data.pixelRatio || "1x"],
         ["screen", "Display", "Color Depth", data.colorDepth ? `${data.colorDepth}` : "Unknown"],
@@ -87,7 +90,7 @@ export function generateDiagnosticCSV(
         ["latency", "Network", "Connection Type", data.connectionType || "Unknown"],
         ["latency", "Network", "Effective Speed", data.connectionSpeed || "Unknown"],
         ["webrtc", "Privacy & Security", "WebRTC Leak Status", hideIp ? maskWebRtcResult(webrtcResult) : webrtcResult],
-        ["isp", "Privacy & Security", "VPN Detected", maskSensitive ? "[Masked for Privacy]" : (data.vpnDetected ? "Yes (Heuristic)" : "No")],
+        ["isp", "Privacy & Security", "VPN Check", maskSensitive ? "[Masked for Privacy]" : data.vpnStatus || (data.vpnDetected ? "VPN or Datacenter Network" : "No VPN Signs Found")],
         ["privacy", "Privacy & Security", "Ad Blocker", data.adBlocker || "Not Detected"],
         ["privacy", "Privacy & Security", "Do Not Track", data.doNotTrack || "Unspecified"],
         ["privacy", "Privacy & Security", "Global Privacy Control (GPC)", data.globalPrivacyControl || "Not Set"],
