@@ -64,7 +64,9 @@ const DOWNLOAD_CAP_BYTES = 60 * 1024 * 1024;
 const UPLOAD_CAP_BYTES = 20 * 1024 * 1024;
 const MIN_LOADED_MS = 3000; // Time under load needed for a grade, including the warm-up
 const HARD_CAP_MIN_MS = 1000;
-const UPLOAD_PAYLOAD_BYTES = 524288; // 512 KB per POST chunk (safe under serverless limits)
+const UPLOAD_PAYLOAD_BYTES = 524288; // Largest upload chunk, 512 KB (safe under serverless limits)
+const MIN_UPLOAD_CHUNK = 65536;
+const UPLOAD_CHUNK_MS = 250; // Chunks sized to take about this long, so slow lines still confirm often
 const DOWNLOAD_MS = 6000;
 const UPLOAD_MS = 5000;
 const IDLE_MS = 1200;
@@ -83,6 +85,10 @@ const MAX_UPLOAD_STREAMS = 8;
 const STREAM_STEP = 2;
 const CHECKPOINT_MS = 500;
 const STILL_RISING = 1.1; // 10% more throughput than the last checkpoint means the line is not full yet
+
+function average(values: number[]): number {
+    return values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0;
+}
 
 /** Average change between consecutive values. */
 function meanStep(values: number[]): number {
@@ -111,12 +117,61 @@ function fallBackToEarlyProbes(graded: number[], all: number[]): void {
     if (graded.length < MIN_PROBES_PER_PHASE) graded.splice(0, graded.length, ...all.slice(2));
 }
 
-/** Adds streams while throughput keeps rising, and records whether it levelled off. */
+/** Bytes moved so far at a moment in a phase. */
+interface Mark {
+    t: number;
+    bytes: number;
+}
+
+/**
+ * Speed once the transfers got going. The first moments of a phase are slow while connections
+ * open and speed up, so they are left out, as other speed tests do; counting them made a full
+ * 100 Mbps line read about 90. A phase too short for that (a very fast line that hit its data
+ * cap) is measured whole.
+ */
+function steadyMbps(marks: Mark[], start: number): number {
+    const end = marks[marks.length - 1];
+    if (!end || end.bytes <= 0) return 0;
+    const from = marks.find((m) => m.t - start >= RAMP_UP_MS);
+    const base = from && end.t - from.t >= 1000 && end.bytes > from.bytes ? from : { t: start, bytes: 0 };
+    return ((end.bytes - base.bytes) * 8) / ((end.t - base.t) / 1000) / 1_000_000;
+}
+
+/**
+ * Upload speed from chunks the server confirmed, measured between two confirmations after the
+ * warm-up. Bytes reported as sent include data still waiting in the computer's own send buffer,
+ * which made slow lines read high; confirmed chunks never do. Needs at least three
+ * confirmations in the window, otherwise null.
+ */
+function confirmedMbps(confirmed: Mark[], start: number): number | null {
+    const window = confirmed.filter((m) => m.t - start >= RAMP_UP_MS);
+    if (window.length < 3) return null;
+    const first = window[0];
+    const last = window[window.length - 1];
+    if (last.t - first.t < 500) return null;
+    return ((last.bytes - first.bytes) * 8) / ((last.t - first.t) / 1000) / 1_000_000;
+}
+
+/**
+ * True when speed climbed through each of the last two seconds, so the line was still filling
+ * up when the phase ended. A line that is still filling climbs steadily; one uneven second is
+ * normal wobble and must not raise a warning.
+ */
+function stillRising(marks: Mark[], start: number): boolean {
+    const end = marks[marks.length - 1];
+    if (!end) return false;
+    const at = (ms: number) => (ms === 0 ? end : [...marks].reverse().find((m) => end.t - m.t >= ms));
+    const points = [at(3000), at(2000), at(1000), at(0)];
+    if (points.some((p) => !p) || points[0]!.t - start < RAMP_UP_MS) return false;
+    const rates = points.slice(1).map((p, k) => (p!.bytes - points[k]!.bytes) / (p!.t - points[k]!.t));
+    return rates[0] > 0 && rates[1] > rates[0] * 1.15 && rates[2] > rates[1] * 1.15;
+}
+
+/** Adds streams while throughput keeps rising. */
 class StreamScaler {
     private lastBytes = 0;
     private lastMbps = 0;
     private lastCheck: number;
-    private readonly risingChecks: boolean[] = [];
 
     constructor(
         private readonly start: number,
@@ -132,24 +187,12 @@ class StreamScaler {
         if (now - this.lastCheck < CHECKPOINT_MS) return;
         const mbps = ((this.counter.total - this.lastBytes) * 8) / ((now - this.lastCheck) / 1000) / 1_000_000;
         const rising = mbps > this.lastMbps * STILL_RISING;
-        this.risingChecks.push(rising);
         if (rising && this.getStreams() < this.maxStreams) {
             for (let i = 0; i < STREAM_STEP; i++) this.addStream();
         }
         this.lastBytes = this.counter.total;
         this.lastMbps = mbps;
         this.lastCheck = now;
-    }
-
-    /**
-     * True once throughput stopped rising at some point after the start. The line counts as
-     * not full only if every checkpoint in the last second was still climbing: normal
-     * speed wobble must not throw away a good result.
-     */
-    levelledOff(): boolean {
-        const n = this.risingChecks.length;
-        if (n < 3) return false;
-        return !(this.risingChecks[n - 1] && this.risingChecks[n - 2]);
     }
 }
 const PROBE_TIMEOUT_MS = 3000; // A probe this slow counts as severe queue delay
@@ -187,19 +230,28 @@ function computeDeltaMs(rtts: number[], baseline: number): number {
     return Math.max(0, Math.round(median(rtts) - baseline));
 }
 
+export interface EngineOptions {
+    onIdlePing?: (ms: number) => void;
+    finalPings?: boolean;
+}
+
 export class BufferbloatEngine {
     private isRunning = false;
     private abortCtrl: AbortController | null = null;
     private onUpdate: (data: EngineSample) => void;
     private onIdlePing?: (ms: number) => void;
+    private finalPings: boolean;
 
     /**
      * onIdlePing, if given, hears each ping of the first quiet measurement, before progress
      * updates start. onUpdate is not called for those, so charts built from it are unchanged.
+     * finalPings: false skips the quiet pings after the upload, which only the bufferbloat
+     * grade needs, so a plain speed test ends sooner.
      */
-    constructor(onUpdate: (data: EngineSample) => void, onIdlePing?: (ms: number) => void) {
+    constructor(onUpdate: (data: EngineSample) => void, options: EngineOptions = {}) {
         this.onUpdate = onUpdate;
-        this.onIdlePing = onIdlePing;
+        this.onIdlePing = options.onIdlePing;
+        this.finalPings = options.finalPings ?? true;
     }
 
     public abort(): void {
@@ -216,7 +268,7 @@ export class BufferbloatEngine {
         try {
             this.observer = new PerformanceObserver((list) => {
                 for (const entry of list.getEntries()) {
-                    if (entry.name.includes("mode=ping")) this.probeTimings.set(entry.name, entry as PerformanceResourceTiming);
+                    if (entry.name.includes(PING_FILE)) this.probeTimings.set(entry.name, entry as PerformanceResourceTiming);
                 }
             });
             this.observer.observe({ type: "resource" });
@@ -283,6 +335,45 @@ export class BufferbloatEngine {
             await this.delay(10);
         }
         return null;
+    }
+
+    /**
+     * Sends one upload chunk and reports bytes as they leave, not only when the chunk is done:
+     * counting whole chunks lost every chunk still on its way when the phase ended, which
+     * made uploads read about half the real speed. fetch() cannot report upload progress in
+     * every browser, so this uses XMLHttpRequest, which can.
+     */
+    private sendChunk(url: string, body: Uint8Array, signal: AbortSignal, onBytes: (bytes: number) => void, onConfirmed: () => void): Promise<boolean> {
+        return new Promise((resolve) => {
+            if (signal.aborted) return resolve(false);
+            const xhr = new XMLHttpRequest();
+            let sent = 0;
+            const count = (loaded: number) => {
+                if (loaded > sent) {
+                    onBytes(loaded - sent);
+                    sent = loaded;
+                }
+            };
+            const onAbort = () => xhr.abort();
+            const finish = (ok: boolean) => {
+                signal.removeEventListener("abort", onAbort);
+                resolve(ok);
+            };
+            xhr.upload.onprogress = (e) => count(e.loaded);
+            xhr.onload = () => {
+                const ok = xhr.status >= 200 && xhr.status < 300;
+                if (ok) {
+                    count(body.byteLength);
+                    onConfirmed();
+                }
+                finish(ok);
+            };
+            xhr.onerror = () => finish(false);
+            xhr.onabort = () => finish(false);
+            signal.addEventListener("abort", onAbort);
+            xhr.open("POST", url);
+            xhr.send(body as unknown as XMLHttpRequestBodyInit);
+        });
     }
 
     /**
@@ -388,6 +479,7 @@ export class BufferbloatEngine {
         let lastTick = dlStart;
         const dlSamplesMbps: number[] = [];
         const dlAllRtts: number[] = [];
+        const dlMarks: Mark[] = [];
         let dlCapped = false;
 
         while (!masterSignal.aborted) {
@@ -398,6 +490,7 @@ export class BufferbloatEngine {
             const windowMbps = (dlBytesCounter.recent * 8) / (winSec * 1_000_000);
             dlBytesCounter.recent = 0;
             lastTick = now;
+            dlMarks.push({ t: now, bytes: dlBytesCounter.total });
 
             if (windowMbps > 0) {
                 latestDownloadMbps = latestDownloadMbps > 0 ? latestDownloadMbps * 0.4 + windowMbps * 0.6 : windowMbps;
@@ -422,13 +515,13 @@ export class BufferbloatEngine {
                 break;
             }
         }
+        dlMarks.push({ t: performance.now(), bytes: dlBytesCounter.total });
         dlCtrl.abort();
         await Promise.allSettled(dlWorkers);
 
-        const dlElapsedSec = Math.max(0.2, (performance.now() - dlStart) / 1000);
         const avgDownloadMbps =
             dlBytesCounter.total > 0
-                ? (dlBytesCounter.total * 8) / (dlElapsedSec * 1_000_000)
+                ? steadyMbps(dlMarks, dlStart)
                 : dlSamplesMbps.length > 0
                 ? median(dlSamplesMbps)
                 : latestDownloadMbps;
@@ -443,27 +536,24 @@ export class BufferbloatEngine {
         const ulCtrl = new AbortController();
         const ulPayload = buildUploadPayload();
         const ulBytesCounter = { total: 0, recent: 0 };
+        let ulConfirmedBytes = 0;
+        const ulConfirmed: Mark[] = [];
 
         const ulWorker = async (workerId: number) => {
             let seq = 0;
             while (!ulCtrl.signal.aborted && !masterSignal.aborted) {
-                try {
-                    const res = await fetch(`/api/speedtest?mode=up&w=${workerId}&s=${seq++}`, {
-                        method: "POST",
-                        body: ulPayload as unknown as BodyInit,
-                        cache: "no-store",
-                        signal: ulCtrl.signal,
-                    });
-                    if (res.ok) {
-                        ulBytesCounter.total += ulPayload.byteLength;
-                        ulBytesCounter.recent += ulPayload.byteLength;
-                    } else {
-                        await this.delay(RETRY_DELAY_MS);
-                    }
-                } catch {
-                    if (ulCtrl.signal.aborted) break;
-                    await this.delay(RETRY_DELAY_MS);
-                }
+                // Each stream's share of the current speed, for a chunk of about UPLOAD_CHUNK_MS
+                const perStreamBytesPerMs = (latestUploadMbps * 125) / Math.max(1, ulWorkers.length);
+                const size = Math.min(UPLOAD_PAYLOAD_BYTES, Math.max(MIN_UPLOAD_CHUNK, Math.round((perStreamBytesPerMs * UPLOAD_CHUNK_MS) / 16384) * 16384));
+                const chunk = ulPayload.subarray(0, size);
+                const ok = await this.sendChunk(`/api/speedtest?mode=up&w=${workerId}&s=${seq++}`, chunk, ulCtrl.signal, (bytes) => {
+                    ulBytesCounter.total += bytes;
+                    ulBytesCounter.recent += bytes;
+                }, () => {
+                    ulConfirmedBytes += chunk.byteLength;
+                    ulConfirmed.push({ t: performance.now(), bytes: ulConfirmedBytes });
+                });
+                if (!ok && !ulCtrl.signal.aborted) await this.delay(RETRY_DELAY_MS);
             }
         };
 
@@ -475,6 +565,7 @@ export class BufferbloatEngine {
         lastTick = ulStart;
         const ulSamplesMbps: number[] = [];
         const ulAllRtts: number[] = [];
+        const ulMarks: Mark[] = [];
         let ulCapped = false;
 
         while (!masterSignal.aborted) {
@@ -485,6 +576,7 @@ export class BufferbloatEngine {
             const windowMbps = (ulBytesCounter.recent * 8) / (winSec * 1_000_000);
             ulBytesCounter.recent = 0;
             lastTick = now;
+            ulMarks.push({ t: now, bytes: ulBytesCounter.total });
 
             if (windowMbps > 0) {
                 latestUploadMbps = latestUploadMbps > 0 ? latestUploadMbps * 0.4 + windowMbps * 0.6 : windowMbps;
@@ -509,13 +601,13 @@ export class BufferbloatEngine {
                 break;
             }
         }
+        ulMarks.push({ t: performance.now(), bytes: ulBytesCounter.total });
         ulCtrl.abort();
         await Promise.allSettled(ulWorkers);
 
-        const ulElapsedSec = Math.max(0.2, (performance.now() - ulStart) / 1000);
         const avgUploadMbps =
             ulBytesCounter.total > 0
-                ? (ulBytesCounter.total * 8) / (ulElapsedSec * 1_000_000)
+                ? confirmedMbps(ulConfirmed, ulStart) ?? steadyMbps(ulMarks, ulStart)
                 : ulSamplesMbps.length > 0
                 ? median(ulSamplesMbps)
                 : latestUploadMbps;
@@ -529,7 +621,7 @@ export class BufferbloatEngine {
         // 3. PHASE 3: IDLE STABILIZATION (80 -> 100%)
         const postIdleRtts: number[] = [];
         const idleStart = performance.now();
-        while (!masterSignal.aborted) {
+        while (this.finalPings && !masterSignal.aborted) {
             await this.delay(130);
             const probe = await this.measureRtt(masterSignal);
             if (probe !== null) {
@@ -565,10 +657,10 @@ export class BufferbloatEngine {
             downloadBloat,
             uploadBloat,
             jitter: avgJitter,
-            idleJitter: Math.max(0, Math.round((meanStep(idleRtts) + meanStep(postIdleRtts)) / 2)),
+            idleJitter: Math.max(0, Math.round(average([idleRtts, postIdleRtts].filter((set) => set.length > 1).map(meanStep)))),
             grade: gradeForDelay(bloatIncrease),
             // A phase stopped by its data cap moved data faster than the cap allows, so its line was busy
-            saturated: (dlCapped || dlScaler.levelledOff()) && (ulCapped || ulScaler.levelledOff()),
+            saturated: (dlCapped || !stillRising(dlMarks, dlStart)) && (ulCapped || !stillRising(ulConfirmed.length >= 3 ? ulConfirmed : ulMarks, ulStart)),
             downloadStreams: dlWorkers.length,
             uploadStreams: ulWorkers.length,
         };

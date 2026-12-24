@@ -46,7 +46,7 @@ function phaseOf(sample: EngineSample | null): Phase {
 }
 
 /** Rough length of each step in seconds, for the time-left estimate. */
-const STEP_SECONDS = { ping: 3, download: 6, upload: 5, finishing: 3 };
+const STEP_SECONDS = { ping: 2, download: 6, upload: 5, finishing: 1 };
 
 const STEP_OF: Partial<Record<Phase, StepKey>> = { ping: "ping", download: "download", upload: "upload", finishing: "done" };
 
@@ -158,10 +158,14 @@ export default function SpeedTestPage() {
                 setTrace((prev) => [...(next === lastPhase ? prev : []), next === "download" ? data.download : data.upload].slice(-40));
             }
             lastPhase = next;
-        }, (ms) => {
-            if (!isCurrent()) return;
-            setPings((prev) => [...prev, ms].slice(-8));
-            setSample((prev) => ({ progress: 0, download: 0, upload: 0, jitter: 0, ...prev, latency: ms }));
+        }, {
+            // The quiet pings after the upload only matter for the bufferbloat grade
+            finalPings: false,
+            onIdlePing: (ms) => {
+                if (!isCurrent()) return;
+                setPings((prev) => [...prev, ms].slice(-8));
+                setSample((prev) => ({ progress: 0, download: 0, upload: 0, jitter: 0, ...prev, latency: ms }));
+            },
         });
         engineRef.current = engine;
         try {
@@ -230,7 +234,7 @@ export default function SpeedTestPage() {
         ? "Test stopped. Nothing was saved."
         : phase === "failed"
         ? "The test did not finish."
-        : "Takes about 20 seconds · uses up to 120 MB of data";
+        : "Takes about 15 seconds · uses up to 120 MB of data";
 
     const downloadValue = result ? result.download : phase === "download" || phase === "upload" || phase === "finishing" ? sample?.download ?? 0 : null;
     const uploadValue = result ? result.upload : phase === "upload" || phase === "finishing" ? sample?.upload ?? 0 : null;

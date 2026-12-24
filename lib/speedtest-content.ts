@@ -26,6 +26,6 @@ export const SPEEDTEST_FAQS: DiagnosticFaqItem[] = [
 export const SPEEDTEST_HOWTO_STEPS = [
     { position: 1, name: "Pause other downloads", text: "Stop streaming, game updates and cloud backups on all devices so the test measures your full connection." },
     { position: 2, name: "Use a cable if you can", text: "Connect with an Ethernet cable, or sit near your Wi-Fi router, to remove Wi-Fi slowdowns from the result." },
-    { position: 3, name: "Start the speed test", text: "Press Start Speed Test. The test measures ping and jitter, then download speed, then upload speed, in about 20 seconds." },
+    { position: 3, name: "Start the speed test", text: "Press Start Speed Test. The test measures ping and jitter, then download speed, then upload speed, in about 15 seconds." },
     { position: 4, name: "Compare with your plan", text: "Compare download and upload with your internet plan, and check latency under load to see whether your router causes lag." },
 ];
