@@ -5,7 +5,9 @@ export interface TestResult {
     idlePing: number; // ms median unloaded round trip
     downloadBloat: number; // ms median added latency while downloading
     uploadBloat: number; // ms median added latency while uploading
-    jitter: number; // ms
+    jitter: number; // ms, across the whole test including under load
+    /** Ms. Average change between consecutive pings while the connection was quiet, as speed tests report it. */
+    idleJitter: number;
     grade: BufferbloatGrade;
     /**
      * False when a transfer was still speeding up as its phase ended, so the line was
@@ -81,6 +83,14 @@ const MAX_UPLOAD_STREAMS = 8;
 const STREAM_STEP = 2;
 const CHECKPOINT_MS = 500;
 const STILL_RISING = 1.1; // 10% more throughput than the last checkpoint means the line is not full yet
+
+/** Average change between consecutive values. */
+function meanStep(values: number[]): number {
+    if (values.length < 2) return 0;
+    let sum = 0;
+    for (let i = 1; i < values.length; i++) sum += Math.abs(values[i] - values[i - 1]);
+    return sum / (values.length - 1);
+}
 
 /**
  * True once a phase has moved its share of data and run long enough to grade, or moved twice
@@ -548,6 +558,7 @@ export class BufferbloatEngine {
             downloadBloat,
             uploadBloat,
             jitter: avgJitter,
+            idleJitter: Math.max(0, Math.round((meanStep(idleRtts) + meanStep(postIdleRtts)) / 2)),
             grade: gradeForDelay(bloatIncrease),
             // A phase stopped by its data cap moved data faster than the cap allows, so its line was busy
             saturated: (dlCapped || dlScaler.levelledOff()) && (ulCapped || ulScaler.levelledOff()),

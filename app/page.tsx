@@ -1352,10 +1352,9 @@ export default function Home() {
                         {/* Left Column: Plain-English Hero + Actions */}
                         <div className="lg:col-span-7 space-y-6">
                             <div className="space-y-3">
-                                <div className="inline-flex items-center gap-2 text-xs font-semibold text-secondary-ink">
-                                    <span className="size-2 rounded-full bg-secondary" aria-hidden="true" />
-                                    <span>Runs locally in your browser &middot; Zero stored logs</span>
-                                </div>
+                                <p className="text-sm text-secondary-ink">
+                                    Your details never leave this browser unless you choose to share them.
+                                </p>
                                 <h1 className="text-fluid-hero font-extrabold text-ink tracking-tight leading-tight">
                                     MySupportInfo: Share Your Device Details With IT Support
                                 </h1>

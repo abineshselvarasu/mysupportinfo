@@ -7,13 +7,17 @@ import { Menu, X, ChevronRight } from "lucide-react";
 import Logo from "@/components/ui/Logo";
 import ThemeToggle from "@/components/ui/ThemeToggle";
 
+/**
+ * Home first, then the tools most people come for: network checks before device details.
+ * Help, legal and company pages live in the footer to keep the header short.
+ */
 const NAV_LINKS = [
     { href: "/", label: "Overview" },
+    { href: "/speedtest", label: "Speed Test" },
+    { href: "/what-is-my-ip", label: "My IP" },
     { href: "/bufferbloat", label: "Bufferbloat" },
-    { href: "/what-is-my-ip", label: "IP & Leak Test" },
     { href: "/what-is-my-browser", label: "Browser" },
     { href: "/what-is-my-screen-resolution", label: "Screen Size" },
-    { href: "/faq", label: "FAQ" },
 ];
 
 export default function Header() {
@@ -84,14 +88,13 @@ export default function Header() {
                 <div className="overflow-hidden">
                     <nav className="flex flex-col divide-y divide-line px-5 py-2">
                         {[
+                            // Same order as the desktop menu, so the site feels the same on every screen
                             { href: "/", label: "Device & System Overview" },
+                            { href: "/speedtest", label: "Internet Speed Test" },
                             { href: "/what-is-my-ip", label: "What Is My IP Address" },
+                            { href: "/bufferbloat", label: "Bufferbloat Latency Test" },
                             { href: "/what-is-my-browser", label: "What Is My Browser" },
                             { href: "/what-is-my-screen-resolution", label: "Screen Resolution & Viewport" },
-                            { href: "/bufferbloat", label: "Bufferbloat Latency Test" },
-                            { href: "/glossary", label: "Parameter Glossary" },
-                            { href: "/faq", label: "Help & FAQ" },
-                            { href: "/privacy", label: "Privacy Architecture" },
                         ].map((item) => {
                             const active = isActive(item.href);
                             return (

@@ -390,11 +390,11 @@ export const ResultsCharts = ({ data, result }: ResultsChartsProps) => {
                         </div>
                         <div className="flex flex-wrap items-center gap-3 text-2xs text-muted">
                             <span className="inline-flex items-center gap-1.5">
-                                <span className="size-2 rounded-full bg-secondary" aria-hidden="true" />
+                                <span className="w-3 h-0.5 rounded-sm bg-secondary" aria-hidden="true" />
                                 <span>Download (Peak {summary.dlPeak.toFixed(1)} Mbps)</span>
                             </span>
                             <span className="inline-flex items-center gap-1.5">
-                                <span className="size-2 rounded-full bg-primary" aria-hidden="true" />
+                                <span className="w-3 h-0.5 rounded-sm bg-primary" aria-hidden="true" />
                                 <span>Upload (Peak {summary.ulPeak.toFixed(1)} Mbps)</span>
                             </span>
                         </div>
@@ -497,7 +497,7 @@ export const ResultsCharts = ({ data, result }: ResultsChartsProps) => {
                         </div>
                         <div className="flex flex-wrap items-center gap-3 text-2xs text-muted">
                             <span className="inline-flex items-center gap-1.5">
-                                <span className="size-2 rounded-full bg-primary" aria-hidden="true" />
+                                <span className="w-3 h-0.5 rounded-sm bg-primary" aria-hidden="true" />
                                 <span>Loaded Ping (Peak {summary.pingPeak} ms)</span>
                             </span>
                             <span className="inline-flex items-center gap-1.5">

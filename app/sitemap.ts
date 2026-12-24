@@ -8,6 +8,7 @@ const PAGES = [
     { path: '/what-is-my-browser', updated: '2026-12-21' },
     { path: '/what-is-my-ip', updated: '2026-12-21' },
     { path: '/what-is-my-screen-resolution', updated: '2026-12-21' },
+    { path: '/speedtest', updated: '2026-12-24' },
     { path: '/bufferbloat', updated: '2026-12-21' },
     { path: '/glossary', updated: '2026-12-21' },
     { path: '/faq', updated: '2026-12-21' },
