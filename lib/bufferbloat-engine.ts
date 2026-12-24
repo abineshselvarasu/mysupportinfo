@@ -191,9 +191,15 @@ export class BufferbloatEngine {
     private isRunning = false;
     private abortCtrl: AbortController | null = null;
     private onUpdate: (data: EngineSample) => void;
+    private onIdlePing?: (ms: number) => void;
 
-    constructor(onUpdate: (data: EngineSample) => void) {
+    /**
+     * onIdlePing, if given, hears each ping of the first quiet measurement, before progress
+     * updates start. onUpdate is not called for those, so charts built from it are unchanged.
+     */
+    constructor(onUpdate: (data: EngineSample) => void, onIdlePing?: (ms: number) => void) {
         this.onUpdate = onUpdate;
+        this.onIdlePing = onIdlePing;
     }
 
     public abort(): void {
@@ -319,6 +325,7 @@ export class BufferbloatEngine {
             if (rtt !== null && i > 0) {
                 idleRtts.push(rtt);
                 recordJitter(rtt);
+                if (rtt < PROBE_TIMEOUT_MS) this.onIdlePing?.(rtt);
             }
             await this.delay(60);
         }

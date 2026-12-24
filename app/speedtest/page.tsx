@@ -2,11 +2,13 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Play, RotateCw, Download, Upload, Activity, Waves, ChevronRight, ArrowRight, Server, Wifi, Trash2, AlertTriangle } from "lucide-react";
+import { Play, Square, Download, Upload, Activity, Waves, ChevronRight, ArrowRight, Server, Wifi, Trash2, AlertTriangle } from "lucide-react";
 import { BufferbloatEngine, SpeedTestError, type EngineSample, type TestResult } from "@/lib/bufferbloat-engine";
 import { fetchNetworkDiagnostics } from "@/lib/network-detect";
 import DiagnosticFaqSection from "@/components/ui/DiagnosticFaqSection";
 import { SPEEDTEST_FAQS } from "@/lib/speedtest-content";
+import SpeedGauge, { type GaugeTone } from "@/components/speedtest/SpeedGauge";
+import StepTracker, { type StepKey } from "@/components/speedtest/StepTracker";
 
 type Phase = "idle" | "ping" | "download" | "upload" | "finishing" | "done" | "failed";
 
@@ -21,13 +23,6 @@ interface HistoryEntry {
 const HISTORY_KEY = "msi_speedtest_history_v1";
 const HISTORY_MAX = 10;
 
-/** Gauge marks, evenly spaced, so slow and fast connections both move the needle visibly. */
-const SCALE = [0, 1, 5, 10, 20, 30, 50, 75, 100, 250, 500, 1000];
-const ARC_START = 135; // degrees, clockwise from the right-hand side
-const ARC_SWEEP = 270;
-const CX = 150;
-const CY = 150;
-const R = 118;
 
 /** Vercel edge locations, from the first part of the x-vercel-id response header. */
 const EDGE_CITIES: Record<string, string> = {
@@ -37,26 +32,6 @@ const EDGE_CITIES: Record<string, string> = {
     syd1: "Sydney", yul1: "Montréal",
 };
 
-function scaleFraction(mbps: number): number {
-    if (!(mbps > 0)) return 0;
-    const top = SCALE[SCALE.length - 1];
-    if (mbps >= top) return 1;
-    const i = SCALE.findIndex((mark) => mark > mbps) - 1;
-    const within = (mbps - SCALE[i]) / (SCALE[i + 1] - SCALE[i]);
-    return (i + within) / (SCALE.length - 1);
-}
-
-function pointAt(angleDeg: number, radius: number): { x: number; y: number } {
-    const rad = (angleDeg * Math.PI) / 180;
-    return { x: CX + radius * Math.cos(rad), y: CY + radius * Math.sin(rad) };
-}
-
-function arcPath(fraction: number): string {
-    const sweep = Math.max(0.0001, fraction) * ARC_SWEEP;
-    const start = pointAt(ARC_START, R);
-    const end = pointAt(ARC_START + sweep, R);
-    return `M ${start.x} ${start.y} A ${R} ${R} 0 ${sweep > 180 ? 1 : 0} 1 ${end.x} ${end.y}`;
-}
 
 function formatMbps(mbps: number): string {
     if (!(mbps > 0)) return "0";
@@ -70,15 +45,44 @@ function phaseOf(sample: EngineSample | null): Phase {
     return "finishing";
 }
 
-const PHASE_LABEL: Record<Phase, string> = {
-    idle: "Ready",
-    ping: "Measuring ping",
-    download: "Download",
-    upload: "Upload",
-    finishing: "Finishing",
-    done: "Completed",
-    failed: "Not completed",
-};
+/** Rough length of each step in seconds, for the time-left estimate. */
+const STEP_SECONDS = { ping: 3, download: 6, upload: 5, finishing: 3 };
+
+const STEP_OF: Partial<Record<Phase, StepKey>> = { ping: "ping", download: "download", upload: "upload", finishing: "done" };
+
+/** How far the running step is, from the engine's overall progress (download 0-50, upload 50-80, final pings 80-100). */
+function stepProgress(phase: Phase, progress: number, pingElapsedSec: number): number {
+    if (phase === "ping") return Math.min(0.9, pingElapsedSec / STEP_SECONDS.ping);
+    if (phase === "download") return progress / 50;
+    if (phase === "upload") return (progress - 50) / 30;
+    if (phase === "finishing") return (progress - 80) / 20;
+    return 0;
+}
+
+function secondsLeft(phase: Phase, fraction: number): number {
+    const order: (keyof typeof STEP_SECONDS)[] = ["ping", "download", "upload", "finishing"];
+    const i = order.indexOf(phase as keyof typeof STEP_SECONDS);
+    if (i < 0) return 0;
+    const rest = order.slice(i + 1).reduce((sum, key) => sum + STEP_SECONDS[key], 0);
+    return Math.max(1, Math.ceil((1 - Math.min(1, fraction)) * STEP_SECONDS[order[i]] + rest));
+}
+
+/** What the result means in everyday use. */
+function verdict(down: number, up: number): string {
+    const main =
+        down >= 200
+            ? "Plenty for 4K on several screens, big downloads and gaming."
+            : down >= 50
+            ? "Great for 4K streaming, video calls and gaming."
+            : down >= 25
+            ? "Good for 4K streaming and video calls."
+            : down >= 10
+            ? "Fine for HD streaming and video calls."
+            : down >= 4
+            ? "OK for browsing and SD video; HD may pause to load."
+            : "Slow: pages and video will struggle.";
+    return down >= 10 && up < 3 ? `${main} Uploads are slow, so your video may look blurry on calls.` : main;
+}
 
 export default function SpeedTestPage() {
     const [phase, setPhase] = useState<Phase>("idle");
@@ -89,6 +93,11 @@ export default function SpeedTestPage() {
     const [provider, setProvider] = useState<string | null>(null);
     const [server, setServer] = useState<string | null>(null);
     const engineRef = useRef<BufferbloatEngine | null>(null);
+    const startedAt = useRef(0);
+    const [pings, setPings] = useState<number[]>([]);
+    const [trace, setTrace] = useState<number[]>([]);
+    const [stoppedAt, setStoppedAt] = useState<StepKey | null>(null);
+    const [wasStopped, setWasStopped] = useState(false);
 
     useEffect(() => {
         try {
@@ -129,11 +138,30 @@ export default function SpeedTestPage() {
         setResult(null);
         setErrorMessage(null);
         setSample(null);
+        setPings([]);
+        setTrace([]);
+        setStoppedAt(null);
+        setWasStopped(false);
         setPhase("ping");
+        startedAt.current = performance.now();
 
+        let lastPhase: Phase = "ping";
+        // Reports still on their way after Stop belong to a test that no longer exists
+        const isCurrent = () => engineRef.current === engine;
         const engine = new BufferbloatEngine((data) => {
+            if (!isCurrent()) return;
+            const next = phaseOf(data);
             setSample(data);
-            setPhase(phaseOf(data));
+            setPhase(next);
+            if (next === "download" || next === "upload") {
+                // A new step starts a new trace
+                setTrace((prev) => [...(next === lastPhase ? prev : []), next === "download" ? data.download : data.upload].slice(-40));
+            }
+            lastPhase = next;
+        }, (ms) => {
+            if (!isCurrent()) return;
+            setPings((prev) => [...prev, ms].slice(-8));
+            setSample((prev) => ({ progress: 0, download: 0, upload: 0, jitter: 0, ...prev, latency: ms }));
         });
         engineRef.current = engine;
         try {
@@ -153,9 +181,20 @@ export default function SpeedTestPage() {
             });
         } catch (err) {
             if (engineRef.current !== engine) return;
+            setStoppedAt(STEP_OF[lastPhase] ?? "ping");
             setPhase("failed");
             setErrorMessage(err instanceof SpeedTestError ? err.message : "Something went wrong while running the test.");
         }
+    };
+
+    const stopTest = () => {
+        const engine = engineRef.current;
+        engineRef.current = null;
+        engine?.abort();
+        setStoppedAt(STEP_OF[phase] ?? "ping");
+        setWasStopped(true);
+        setPhase("idle");
+        setSample(null);
     };
 
     const clearHistory = () => {
@@ -167,12 +206,31 @@ export default function SpeedTestPage() {
         }
     };
 
-    // The needle follows the live speed of the phase that is running
-    const gaugeMbps = phase === "download" ? sample?.download ?? 0 : phase === "upload" ? sample?.upload ?? 0 : 0;
-    const fraction = scaleFraction(gaugeMbps);
-    const needle = pointAt(ARC_START + fraction * ARC_SWEEP, R - 30);
-    const centerValue = phase === "ping" ? (sample?.latency ? String(Math.round(sample.latency)) : "–") : formatMbps(gaugeMbps);
-    const centerUnit = phase === "ping" ? "ms" : "Mbps";
+    const liveMbps = phase === "download" ? sample?.download ?? 0 : phase === "upload" ? sample?.upload ?? 0 : 0;
+    const tone: GaugeTone = phase === "ping" ? "ping" : phase === "download" ? "download" : phase === "upload" ? "upload" : "quiet";
+    const gauge =
+        phase === "done" && result
+            ? { mbps: result.download, value: formatMbps(result.download), unit: "Mbps download", caption: "Completed", tone: "download" as GaugeTone }
+            : phase === "ping"
+            ? { mbps: 0, value: sample?.latency ? String(Math.round(sample.latency)) : "–", unit: "ms", caption: "Measuring ping", tone }
+            : phase === "download" || phase === "upload"
+            ? { mbps: liveMbps, value: formatMbps(liveMbps), unit: "Mbps", caption: phase === "download" ? "Download" : "Upload", tone }
+            : phase === "finishing"
+            ? { mbps: 0, value: "Almost done", unit: "", caption: "Checking ping again", tone }
+            : phase === "failed"
+            ? { mbps: 0, value: "Not finished", unit: "", caption: "See the message", tone }
+            : { mbps: 0, value: wasStopped ? "Stopped" : "Ready", unit: "", caption: wasStopped ? "Ready when you are" : "Press start below", tone };
+
+    const stepFraction = stepProgress(phase, sample?.progress ?? 0, isRunning ? (performance.now() - startedAt.current) / 1000 : 0);
+    const status = isRunning
+        ? `About ${secondsLeft(phase, stepFraction)} seconds left`
+        : phase === "done" && result
+        ? verdict(result.download, result.upload)
+        : wasStopped
+        ? "Test stopped. Nothing was saved."
+        : phase === "failed"
+        ? "The test did not finish."
+        : "Takes about 20 seconds · uses up to 120 MB of data";
 
     const downloadValue = result ? result.download : phase === "download" || phase === "upload" || phase === "finishing" ? sample?.download ?? 0 : null;
     const uploadValue = result ? result.upload : phase === "upload" || phase === "finishing" ? sample?.upload ?? 0 : null;
@@ -180,7 +238,7 @@ export default function SpeedTestPage() {
     const stats = [
         { label: "Download", unit: "Mbps", icon: Download, value: downloadValue === null ? null : formatMbps(downloadValue), active: phase === "download" },
         { label: "Upload", unit: "Mbps", icon: Upload, value: uploadValue === null ? null : formatMbps(uploadValue), active: phase === "upload" },
-        { label: "Ping", unit: "ms", icon: Activity, value: result ? String(result.idlePing) : phase === "ping" && sample?.latency ? String(Math.round(sample.latency)) : null, active: phase === "ping" },
+        { label: "Ping", unit: "ms", icon: Activity, value: result ? String(result.idlePing) : isRunning && pings.length ? String(Math.round([...pings].sort((x, y) => x - y)[pings.length >> 1])) : null, active: phase === "ping" },
         { label: "Jitter", unit: "ms", icon: Waves, value: result ? String(result.idleJitter) : null, active: false },
     ];
 
@@ -203,63 +261,43 @@ export default function SpeedTestPage() {
 
                 <section aria-label="Speed test" className="bg-surface border border-line rounded-2xl p-6 sm:p-10">
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-                        {/* Gauge */}
-                        <div className="lg:col-span-6 flex flex-col items-center gap-6">
-                            <div className="relative w-full max-w-[340px] aspect-square">
-                                <svg viewBox="0 0 300 300" className="w-full h-full" aria-hidden="true">
-                                    <path d={arcPath(1)} fill="none" stroke="currentColor" strokeWidth="18" strokeLinecap="round" className="text-well" />
-                                    {fraction > 0 && (
-                                        <path
-                                            d={arcPath(fraction)}
-                                            fill="none"
-                                            stroke="currentColor"
-                                            strokeWidth="18"
-                                            strokeLinecap="round"
-                                            className={`${phase === "upload" ? "text-secondary" : "text-primary"} transition-all duration-200 ease-out`}
-                                        />
-                                    )}
-                                    {SCALE.map((mark, i) => {
-                                        const angle = ARC_START + (i / (SCALE.length - 1)) * ARC_SWEEP;
-                                        const p = pointAt(angle, R - 30);
-                                        return (
-                                            <text key={mark} x={p.x} y={p.y} textAnchor="middle" dominantBaseline="middle" className="fill-current text-muted" fontSize="10" fontFamily="ui-monospace, monospace">
-                                                {mark}
-                                            </text>
-                                        );
-                                    })}
-                                    {(phase === "download" || phase === "upload") && (
-                                        <>
-                                            <line x1={CX} y1={CY} x2={needle.x} y2={needle.y} stroke="currentColor" strokeWidth="3" strokeLinecap="round" className="text-ink transition-all duration-200 ease-out" />
-                                            <circle cx={CX} cy={CY} r="6" className="fill-current text-ink" />
-                                        </>
-                                    )}
-                                </svg>
-                                <div className="absolute inset-x-0 bottom-[14%] flex flex-col items-center" aria-live="polite">
-                                    <span className="text-xs font-bold uppercase tracking-wider text-muted">{PHASE_LABEL[phase]}</span>
-                                    {phase === "done" && result && (
-                                        <span className="font-mono font-extrabold text-ink text-4xl leading-tight tabular-nums">
-                                            {formatMbps(result.download)}
-                                            <span className="text-sm font-bold text-muted ml-1">Mbps down</span>
-                                        </span>
-                                    )}
-                                    {isRunning && (
-                                        <span className="font-mono font-extrabold text-ink text-4xl leading-tight tabular-nums">
-                                            {centerValue}
-                                            <span className="text-sm font-bold text-muted ml-1">{centerUnit}</span>
-                                        </span>
-                                    )}
-                                </div>
+                        {/* Gauge, steps and the one button */}
+                        <div className="lg:col-span-6 flex flex-col items-center gap-5 w-full max-w-[340px] mx-auto">
+                            <div className="w-full max-w-[280px] sm:max-w-[340px] aspect-[300/262]">
+                                <SpeedGauge tone={gauge.tone} mbps={gauge.mbps} pings={pings} trace={trace} value={gauge.value} unit={gauge.unit} caption={gauge.caption} />
                             </div>
 
-                            <button
-                                type="button"
-                                onClick={startTest}
-                                disabled={isRunning}
-                                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-10 py-3.5 bg-primary text-foreground font-bold text-base rounded-xl hover:bg-primary-dark transition-colors disabled:opacity-50 cursor-pointer"
-                            >
-                                {isRunning ? <RotateCw size={18} className="animate-spin" aria-hidden="true" /> : <Play size={18} aria-hidden="true" />}
-                                <span>{isRunning ? "Testing…" : result || errorMessage ? "Test Again" : "Start Speed Test"}</span>
-                            </button>
+                            <div className="w-full space-y-3">
+                                <StepTracker
+                                    current={isRunning ? STEP_OF[phase] ?? null : null}
+                                    progress={stepFraction}
+                                    complete={phase === "done"}
+                                    stoppedAt={phase === "failed" || wasStopped ? stoppedAt : null}
+                                />
+                                <p className={`text-sm text-center text-pretty ${phase === "done" ? "text-ink font-semibold" : "text-muted"}`} aria-live="polite">
+                                    {status}
+                                </p>
+                            </div>
+
+                            {isRunning ? (
+                                <button
+                                    type="button"
+                                    onClick={stopTest}
+                                    className="w-full sm:w-auto min-h-11 inline-flex items-center justify-center gap-2 px-8 py-3 border border-line-strong bg-surface text-ink font-bold text-base rounded-xl hover:bg-well active:scale-[0.98] transition cursor-pointer"
+                                >
+                                    <Square size={14} fill="currentColor" aria-hidden="true" />
+                                    <span>Stop Test</span>
+                                </button>
+                            ) : (
+                                <button
+                                    type="button"
+                                    onClick={startTest}
+                                    className="w-full sm:w-auto min-h-11 inline-flex items-center justify-center gap-2 px-10 py-3.5 bg-primary text-foreground font-bold text-base rounded-xl hover:bg-primary-dark active:scale-[0.98] transition cursor-pointer"
+                                >
+                                    <Play size={18} aria-hidden="true" />
+                                    <span>{result || errorMessage || wasStopped ? "Test Again" : "Start Speed Test"}</span>
+                                </button>
+                            )}
                         </div>
 
                         {/* Results */}
