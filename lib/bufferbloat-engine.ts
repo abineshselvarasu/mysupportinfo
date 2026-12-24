@@ -72,14 +72,17 @@ const UPLOAD_MS = 5000;
 const IDLE_MS = 1200;
 const RAMP_UP_MS = 1500; // Probes while streams are still being added are charted but not graded
 const IDLE_PROBES = 10;
+const IDLE_WARMUP_PROBES = 3; // The first pings after Start are often slow while the browser settles, so they are not counted
 
 /**
  * Each stream from the test server is limited on its own, so one stream cannot fill a
  * fast line. Like Cloudflare's and Apple's tests, streams are added while throughput is
- * still rising, until it levels off.
+ * still rising, until it levels off. Browsers send every download to the same site over one
+ * connection, where more than about six streams compete instead of adding speed: on a
+ * 124 Mbps line, 4 streams reached 134 Mbps and 16 streams only 57.
  */
 const START_DOWNLOAD_STREAMS = 4;
-const MAX_DOWNLOAD_STREAMS = 16;
+const MAX_DOWNLOAD_STREAMS = 6;
 const START_UPLOAD_STREAMS = 2;
 const MAX_UPLOAD_STREAMS = 8;
 const STREAM_STEP = 2;
@@ -410,10 +413,10 @@ export class BufferbloatEngine {
             return diff;
         };
 
-        // 0. Unloaded baseline, after one warm-up probe that opens the connection
-        for (let i = 0; i <= IDLE_PROBES; i++) {
+        // 0. Unloaded baseline, after warm-up probes that open the connection and let the browser settle
+        for (let i = 0; i < IDLE_WARMUP_PROBES + IDLE_PROBES; i++) {
             const rtt = await this.measureRtt(masterSignal);
-            if (rtt !== null && i > 0) {
+            if (rtt !== null && i >= IDLE_WARMUP_PROBES) {
                 idleRtts.push(rtt);
                 recordJitter(rtt);
                 if (rtt < PROBE_TIMEOUT_MS) this.onIdlePing?.(rtt);
