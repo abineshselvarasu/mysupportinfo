@@ -1,21 +1,6 @@
 // Edge runs this close to each visitor. A single fixed region would inflate ping for everyone far from it.
 export const runtime = "edge";
 
-const CHUNK_SIZE = 65536; // 64 KB per enqueue
-const POOL_SIZE = 4 * 1024 * 1024;
-
-/**
- * One block of random bytes per server instance, filled once (getRandomValues takes at
- * most 64 KB per call). Making fresh random data for every chunk cost CPU and slowed each
- * stream. Compression is switched off with Content-Encoding: identity, so reusing the
- * block is safe; random content also stops any proxy from shrinking it.
- */
-const RANDOM_POOL = (() => {
-    const pool = new Uint8Array(POOL_SIZE);
-    for (let i = 0; i < POOL_SIZE; i += CHUNK_SIZE) crypto.getRandomValues(pool.subarray(i, i + CHUNK_SIZE));
-    return pool;
-})();
-
 const NO_STORE_HEADERS = {
     "Cache-Control": "no-store, no-cache, must-revalidate, no-transform",
 };
@@ -30,57 +15,16 @@ function rejectCrossSite(request: Request): Response | null {
 }
 
 /**
- * First-party diagnostic endpoint used by BufferbloatEngine for live
- * RTT ping probes and uncached download/upload throughput saturation.
+ * Answers pings from pages opened before the test moved to static files. Download data and
+ * pings now come from /speedtest/ in the public folder, served by the CDN; only uploads
+ * need server code.
  */
 export async function GET(request: Request) {
     const rejected = rejectCrossSite(request);
     if (rejected) return rejected;
-
-    const { searchParams } = new URL(request.url);
-    const mode = searchParams.get("mode") || "ping";
-
-    if (mode === "ping") {
-        return new Response("ok", {
-            status: 200,
-            headers: {
-                ...NO_STORE_HEADERS,
-                "Content-Type": "text/plain; charset=utf-8",
-            },
-        });
-    }
-
-    const requested = Number.parseInt(searchParams.get("size") || "", 10);
-    const totalBytes = Number.isFinite(requested)
-        ? Math.min(Math.max(requested, CHUNK_SIZE), 4 * 1024 * 1024)
-        : 1024 * 1024;
-
-    let sent = 0;
-    // Each response starts at a random point in the block, so parallel streams differ
-    let offset = Math.floor(Math.random() * (POOL_SIZE / CHUNK_SIZE)) * CHUNK_SIZE;
-    const stream = new ReadableStream<Uint8Array>({
-        pull(controller) {
-            if (sent >= totalBytes) {
-                controller.close();
-                return;
-            }
-            const size = Math.min(CHUNK_SIZE, totalBytes - sent);
-            // A copy, because the stream may hand the buffer on and the pool must stay intact
-            controller.enqueue(RANDOM_POOL.slice(offset, offset + size));
-            sent += size;
-            offset = (offset + CHUNK_SIZE) % POOL_SIZE;
-        },
-    });
-
-    return new Response(stream, {
+    return new Response("ok", {
         status: 200,
-        headers: {
-            ...NO_STORE_HEADERS,
-            "Content-Type": "application/octet-stream",
-            // Already-encoded responses are passed through without compression
-            "Content-Encoding": "identity",
-            "Content-Length": String(totalBytes),
-        },
+        headers: { ...NO_STORE_HEADERS, "Content-Type": "text/plain; charset=utf-8" },
     });
 }
 

@@ -43,7 +43,25 @@ export interface EngineSample {
     upload: number;
 }
 
-const DOWNLOAD_CHUNK_BYTES = 2 * 1024 * 1024; // 2 MB per stream request
+/**
+ * Download data and pings are static files served by the CDN, not by server code. Data made
+ * by server code counts against the hosting plan's small origin-transfer allowance (10 GB a
+ * month on the free plan), which the test used up within a day; static files count against
+ * the much larger CDN allowance and also answer faster, so pings are closer to the real
+ * network ping. The query string only stops the browser reusing a copy; the CDN ignores it.
+ */
+const DOWNLOAD_FILE = "/speedtest/2mb.bin";
+const PING_FILE = "/speedtest/ping.txt";
+
+/**
+ * Most data one test may move. A phase stops early once it reaches its cap after enough time
+ * to grade it, and always stops at twice the cap. Uploads still pass through server code, so
+ * their cap is the smaller one.
+ */
+const DOWNLOAD_CAP_BYTES = 60 * 1024 * 1024;
+const UPLOAD_CAP_BYTES = 20 * 1024 * 1024;
+const MIN_LOADED_MS = 3000; // Time under load needed for a grade, including the warm-up
+const HARD_CAP_MIN_MS = 1000;
 const UPLOAD_PAYLOAD_BYTES = 524288; // 512 KB per POST chunk (safe under serverless limits)
 const DOWNLOAD_MS = 6000;
 const UPLOAD_MS = 5000;
@@ -63,6 +81,25 @@ const MAX_UPLOAD_STREAMS = 8;
 const STREAM_STEP = 2;
 const CHECKPOINT_MS = 500;
 const STILL_RISING = 1.1; // 10% more throughput than the last checkpoint means the line is not full yet
+
+/**
+ * True once a phase has moved its share of data and run long enough to grade, or moved twice
+ * its share. The second stop still waits one second and for enough pings, so even a
+ * multi-gigabit line can be graded.
+ */
+function reachedCap(bytes: number, cap: number, elapsedMs: number, probes: number): boolean {
+    if (bytes >= cap && elapsedMs >= MIN_LOADED_MS) return true;
+    return bytes >= cap * 2 && elapsedMs >= HARD_CAP_MIN_MS && probes >= MIN_PROBES_PER_PHASE + 2;
+}
+
+/**
+ * On a very fast line the hard cap can end a phase before the warm-up is over. The probes
+ * from that short phase are then graded, leaving out the first two, which were sent before
+ * the transfers got going.
+ */
+function fallBackToEarlyProbes(graded: number[], all: number[]): void {
+    if (graded.length < MIN_PROBES_PER_PHASE) graded.splice(0, graded.length, ...all.slice(2));
+}
 
 /** Adds streams while throughput keeps rising, and records whether it levelled off. */
 class StreamScaler {
@@ -186,7 +223,7 @@ export class BufferbloatEngine {
      */
     private async measureRtt(signal: AbortSignal): Promise<number | null> {
         const start = performance.now();
-        const url = new URL(`/api/speedtest?mode=ping&t=${start.toFixed(2)}`, location.href).href;
+        const url = new URL(`${PING_FILE}?t=${start.toFixed(2)}`, location.href).href;
         const probeCtrl = new AbortController();
         let timedOut = false;
         const onAbort = () => probeCtrl.abort();
@@ -304,7 +341,7 @@ export class BufferbloatEngine {
             while (!dlCtrl.signal.aborted && !masterSignal.aborted) {
                 try {
                     const res = await fetch(
-                        `/api/speedtest?mode=down&size=${DOWNLOAD_CHUNK_BYTES}&w=${workerId}&s=${seq++}`,
+                        `${DOWNLOAD_FILE}?w=${workerId}&s=${seq++}&r=${Math.random().toString(36).slice(2)}`,
                         { cache: "no-store", signal: dlCtrl.signal }
                     );
                     const reader = res.ok ? res.body?.getReader() : undefined;
@@ -333,6 +370,8 @@ export class BufferbloatEngine {
         const dlScaler = new StreamScaler(dlStart, dlBytesCounter, addDlStream, () => dlWorkers.length, MAX_DOWNLOAD_STREAMS);
         let lastTick = dlStart;
         const dlSamplesMbps: number[] = [];
+        const dlAllRtts: number[] = [];
+        let dlCapped = false;
 
         while (!masterSignal.aborted) {
             await this.delay(110);
@@ -354,12 +393,17 @@ export class BufferbloatEngine {
             if (probe !== null) {
                 currentLatency = probe;
                 currentJitter = recordJitter(probe);
+                dlAllRtts.push(probe);
                 if (performance.now() - dlStart >= RAMP_UP_MS) dlLoadedRtts.push(probe);
             }
 
             const pct = Math.min(49, (elapsed / DOWNLOAD_MS) * 50);
             emit(pct);
             if (elapsed >= DOWNLOAD_MS) break;
+            if (reachedCap(dlBytesCounter.total, DOWNLOAD_CAP_BYTES, elapsed, dlAllRtts.length)) {
+                dlCapped = true;
+                break;
+            }
         }
         dlCtrl.abort();
         await Promise.allSettled(dlWorkers);
@@ -372,6 +416,7 @@ export class BufferbloatEngine {
                 ? median(dlSamplesMbps)
                 : latestDownloadMbps;
         latestDownloadMbps = Number(avgDownloadMbps.toFixed(1));
+        fallBackToEarlyProbes(dlLoadedRtts, dlAllRtts);
         if (dlBytesCounter.total === 0 || dlLoadedRtts.length < MIN_PROBES_PER_PHASE) {
             throw new SpeedTestError("The connection dropped during the download test.");
         }
@@ -412,6 +457,8 @@ export class BufferbloatEngine {
         const ulScaler = new StreamScaler(ulStart, ulBytesCounter, addUlStream, () => ulWorkers.length, MAX_UPLOAD_STREAMS);
         lastTick = ulStart;
         const ulSamplesMbps: number[] = [];
+        const ulAllRtts: number[] = [];
+        let ulCapped = false;
 
         while (!masterSignal.aborted) {
             await this.delay(110);
@@ -433,12 +480,17 @@ export class BufferbloatEngine {
             if (probe !== null) {
                 currentLatency = probe;
                 currentJitter = recordJitter(probe);
+                ulAllRtts.push(probe);
                 if (performance.now() - ulStart >= RAMP_UP_MS) ulLoadedRtts.push(probe);
             }
 
             const pct = 50 + Math.min(29, (elapsed / UPLOAD_MS) * 30);
             emit(pct);
             if (elapsed >= UPLOAD_MS) break;
+            if (reachedCap(ulBytesCounter.total, UPLOAD_CAP_BYTES, elapsed, ulAllRtts.length)) {
+                ulCapped = true;
+                break;
+            }
         }
         ulCtrl.abort();
         await Promise.allSettled(ulWorkers);
@@ -451,6 +503,7 @@ export class BufferbloatEngine {
                 ? median(ulSamplesMbps)
                 : latestUploadMbps;
         latestUploadMbps = Number(avgUploadMbps.toFixed(1));
+        fallBackToEarlyProbes(ulLoadedRtts, ulAllRtts);
         if (ulBytesCounter.total === 0 || ulLoadedRtts.length < MIN_PROBES_PER_PHASE) {
             throw new SpeedTestError("The connection dropped during the upload test.");
         }
@@ -496,7 +549,8 @@ export class BufferbloatEngine {
             uploadBloat,
             jitter: avgJitter,
             grade: gradeForDelay(bloatIncrease),
-            saturated: dlScaler.levelledOff() && ulScaler.levelledOff(),
+            // A phase stopped by its data cap moved data faster than the cap allows, so its line was busy
+            saturated: (dlCapped || dlScaler.levelledOff()) && (ulCapped || ulScaler.levelledOff()),
             downloadStreams: dlWorkers.length,
             uploadStreams: ulWorkers.length,
         };
