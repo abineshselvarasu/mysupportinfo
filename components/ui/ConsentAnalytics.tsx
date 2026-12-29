@@ -1,24 +1,35 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Analytics, type BeforeSendEvent } from "@vercel/analytics/react";
+import { useEffect } from "react";
 import { CONSENT_UPDATED_EVENT, hasAnalyticsConsent } from "@/lib/consent";
 
-/** Drops events once consent is withdrawn, and removes report data from page URLs. */
-function beforeSend(event: BeforeSendEvent): BeforeSendEvent | null {
-    if (!hasAnalyticsConsent()) return null;
-    const url = new URL(event.url);
-    url.search = "";
-    url.hash = "";
-    return { ...event, url: url.toString() };
-}
+const SCRIPT_ID = "cf-web-analytics";
 
-/** Loads Vercel Analytics only after the visitor accepts it. */
+/** Public site token from Cloudflare Web Analytics. Without it, nothing loads. */
+const TOKEN = process.env.NEXT_PUBLIC_CF_ANALYTICS_TOKEN;
+
+/**
+ * Loads Cloudflare Web Analytics only after the visitor accepts it. Keep automatic setup off in
+ * the Cloudflare dashboard: it adds the script to every page without asking.
+ */
 export default function ConsentAnalytics() {
-    const [allowed, setAllowed] = useState(false);
-
     useEffect(() => {
-        const update = () => setAllowed(hasAnalyticsConsent());
+        if (!TOKEN) return;
+        const update = () => {
+            const loaded = document.getElementById(SCRIPT_ID) !== null;
+            const allowed = hasAnalyticsConsent();
+            if (allowed && !loaded) {
+                const script = document.createElement("script");
+                script.id = SCRIPT_ID;
+                script.type = "module";
+                script.src = "https://static.cloudflareinsights.com/beacon.min.js";
+                script.dataset.cfBeacon = JSON.stringify({ token: TOKEN });
+                document.body.appendChild(script);
+            } else if (!allowed && loaded) {
+                // The script has no off switch, so load the page again without it
+                window.location.reload();
+            }
+        };
         update();
         window.addEventListener(CONSENT_UPDATED_EVENT, update);
         window.addEventListener("storage", update);
@@ -28,5 +39,5 @@ export default function ConsentAnalytics() {
         };
     }, []);
 
-    return allowed ? <Analytics beforeSend={beforeSend} /> : null;
+    return null;
 }

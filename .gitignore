@@ -6,6 +6,7 @@
 # Next.js Build Output
 /.next/
 /out/
+/.wrangler/
 /build
 
 # Testing & Coverage

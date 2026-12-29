@@ -49,7 +49,7 @@ Device and browser detection runs in the browser, and the project has no databas
 | WebRTC leak check | `stun.l.google.com` |
 | Ad blocker check | `pagead2.googlesyndication.com` |
 | Bufferbloat test | This site's `/api/speedtest` route |
-| Page view statistics | Vercel Analytics |
+| Page view statistics | Cloudflare Web Analytics |
 
 IP lookup results are cached in `sessionStorage` for five minutes. Share links hold the report after `#`, which browsers do not send to the server. Page view statistics load only after the visitor accepts them.
 
@@ -61,7 +61,7 @@ IP lookup results are cached in `sessionStorage` for five minutes. Share links h
 - `html2canvas` for PNG reports, `pdf-lib` for PDF reports
 - `lucide-react` icons
 - Plus Jakarta Sans and JetBrains Mono fonts
-- Hosted on Vercel
+- Static export hosted on Cloudflare Pages, with one Pages Function for speed test uploads
 
 ## Getting started
 
@@ -72,22 +72,23 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. No environment variables are needed.
+Open http://localhost:3000. No environment variables are needed. `next dev` does not run Pages Functions, so use `npm run build` and `npm start` to try the full speed test.
+
+On Cloudflare Pages, set `NODE_VERSION` to `22` and `NEXT_PUBLIC_CF_ANALYTICS_TOKEN` to the public Web Analytics token. Without the token, analytics stay off.
 
 | Command | Purpose |
 | :------ | :------ |
 | `npm run dev` | Start the development server |
 | `npm run lint` | Run ESLint |
 | `npx tsc --noEmit` | Check types |
-| `npm run build` | Create a production build |
-| `npm start` | Serve the production build |
+| `npm run build` | Create the static site in `out/` |
+| `npm start` | Serve `out/` with its headers and Pages Function |
 
 ## Project structure
 
 ```text
 app/
   page.tsx                        Main diagnostics dashboard
-  api/speedtest/route.ts          Ping, download and upload endpoint
   bufferbloat/                    Bufferbloat test
   send-system-info/               Guide to sending a report to IT support
   what-is-my-browser/             Browser tool
@@ -96,6 +97,11 @@ app/
   about/  glossary/  faq/         Reference pages
   privacy/  terms/                Legal pages
   sitemap.ts  robots.ts           Search engine files
+functions/
+  api/speedtest.ts                Speed test upload endpoint (Cloudflare Pages Function)
+public/
+  _headers                        Security and cache headers for Cloudflare Pages
+  speedtest/                      Speed test download and ping files
 components/
   bufferbloat/                    Results charts
   layout/                         Header and footer

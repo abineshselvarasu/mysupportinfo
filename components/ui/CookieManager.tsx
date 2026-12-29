@@ -217,7 +217,7 @@ export default function CookieManager() {
                                         Can we count your visits?
                                     </h2>
                                     <p className="text-sm text-muted leading-relaxed">
-                                        We use Vercel Analytics to count page views, with your country, browser and device type. It sets no cookies and never includes your report.
+                                        We use Cloudflare Web Analytics to count page views and measure page speed, with your country, browser and device type. It sets no cookies and never includes your report.
                                     </p>
                                 </div>
                                 <button

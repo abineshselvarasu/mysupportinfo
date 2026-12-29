@@ -24,12 +24,15 @@ const HISTORY_KEY = "msi_speedtest_history_v1";
 const HISTORY_MAX = 10;
 
 
-/** Vercel edge locations, from the first part of the x-vercel-id response header. */
+/** Cloudflare data centres, from the airport code at the end of the cf-ray response header. */
 const EDGE_CITIES: Record<string, string> = {
-    arn1: "Stockholm", bom1: "Mumbai", cdg1: "Paris", cle1: "Cleveland", cpt1: "Cape Town", dub1: "Dublin",
-    dxb1: "Dubai", fra1: "Frankfurt", gru1: "São Paulo", hkg1: "Hong Kong", hnd1: "Tokyo", iad1: "Washington, D.C.",
-    icn1: "Seoul", kix1: "Osaka", lhr1: "London", pdx1: "Portland", sfo1: "San Francisco", sin1: "Singapore",
-    syd1: "Sydney", yul1: "Montréal",
+    AMD: "Ahmedabad", AMS: "Amsterdam", ARN: "Stockholm", ATL: "Atlanta", BLR: "Bengaluru", BOM: "Mumbai",
+    CCU: "Kolkata", CDG: "Paris", CMB: "Colombo", CPT: "Cape Town", DEL: "New Delhi", DFW: "Dallas",
+    DUB: "Dublin", DXB: "Dubai", EWR: "Newark", FRA: "Frankfurt", GRU: "São Paulo", HKG: "Hong Kong",
+    HYD: "Hyderabad", IAD: "Washington, D.C.", ICN: "Seoul", JNB: "Johannesburg", KIX: "Osaka", KUL: "Kuala Lumpur",
+    LAX: "Los Angeles", LHR: "London", MAA: "Chennai", MAD: "Madrid", MEL: "Melbourne", MIA: "Miami",
+    MXP: "Milan", NRT: "Tokyo", ORD: "Chicago", PDX: "Portland", SEA: "Seattle", SFO: "San Francisco",
+    SIN: "Singapore", SJC: "San Jose", SYD: "Sydney", YUL: "Montréal", YYZ: "Toronto",
 };
 
 
@@ -119,7 +122,7 @@ export default function SpeedTestPage() {
         fetch(`/speedtest/ping.txt?server=${Date.now()}`, { cache: "no-store" })
             .then((res) => {
                 if (cancelled) return;
-                const code = (res.headers.get("x-vercel-id") || "").split("::")[0];
+                const code = (res.headers.get("cf-ray") || "").split("-")[1] || "";
                 setServer(EDGE_CITIES[code] ? `${EDGE_CITIES[code]} (nearest MySupportInfo server)` : "Nearest MySupportInfo server");
             })
             .catch(() => !cancelled && setServer("Nearest MySupportInfo server"));

@@ -71,7 +71,7 @@ export default function PrivacyPage() {
 
                     <Section title="2. No Persistent Server Logging or Ad Cookies">
                         <p>
-                            We do not store visitor IP addresses, hardware dumps, or diagnostic history in backend databases. Vercel Analytics counts anonymous page views only after you accept it, and stops when you withdraw consent. Report data is removed from page addresses before they are counted.
+                            We do not store visitor IP addresses, hardware dumps, or diagnostic history in backend databases. Cloudflare Web Analytics counts anonymous page views and measures page speed only after you accept it, and stops when you withdraw consent. Report data is removed from page addresses before they are counted.
                         </p>
                         <div className="pt-2 flex items-center justify-between flex-wrap gap-3">
                             <span className="text-xs text-muted">Manage your active browser privacy preferences:</span>
